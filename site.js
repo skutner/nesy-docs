@@ -18,6 +18,49 @@
       syncLabel();
     });
   }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? resolve() : reject(new Error("copy failed")); }
+      catch (e) { reject(e); } finally { document.body.removeChild(ta); }
+    });
+  }
+  document.querySelectorAll(".code-copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var pre = btn.closest(".code-block").querySelector("pre");
+      copyText(pre.textContent.replace(/\n$/, "")).then(function () {
+        btn.textContent = "Copied"; btn.classList.add("done");
+      }, function () { btn.textContent = "Press Ctrl+C"; }).then(function () {
+        setTimeout(function () { btn.textContent = "Copy"; btn.classList.remove("done"); }, 1600);
+      });
+    });
+  });
+  var lb = null;
+  document.querySelectorAll('.content img[src$=".svg"]').forEach(function (img) {
+    img.title = "Click to enlarge";
+    img.addEventListener("click", function () {
+      if (!lb) {
+        lb = document.createElement("div");
+        lb.className = "lightbox";
+        lb.setAttribute("role", "dialog");
+        lb.setAttribute("aria-label", "Enlarged diagram");
+        lb.addEventListener("click", function () { lb.classList.remove("open"); });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && lb) lb.classList.remove("open");
+        });
+        document.body.appendChild(lb);
+      }
+      while (lb.firstChild) lb.removeChild(lb.firstChild);
+      var big = document.createElement("img");
+      big.src = img.src; big.alt = img.alt;
+      lb.appendChild(big);
+      lb.classList.add("open");
+    });
+  });
   var mBtn = document.getElementById("menu-btn");
   var side = document.getElementById("sidebar");
   if (mBtn && side) {

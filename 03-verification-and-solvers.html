@@ -73,7 +73,7 @@
 <p><code>BackendSolver</code> has five values: <code>kiwi</code>, <code>z3</code>, <code>ortools</code>, <code>sympy</code>, <code>direct</code>.</p>
 <p>Observed plan for &ldquo;draw a circle on its right&rdquo; (mock backend, turn 2). The model declares
 unknowns and relations; there is no computed coordinate anywhere:</p>
-<pre><code class="language-json">{
+<div class="code-block"><div class="code-head"><span>json</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-json">{
  &quot;coreference_map&quot;: {&quot;its&quot;: &quot;rect_1&quot;},
  &quot;solver&quot;: &quot;kiwi&quot;,
  &quot;variables&quot;: [
@@ -92,7 +92,7 @@ unknowns and relations; there is no computed coordinate anywhere:</p>
    &quot;args&quot;: {&quot;cx&quot;: &quot;$circle_1_cx&quot;, &quot;cy&quot;: &quot;$circle_1_cy&quot;, &quot;r&quot;: &quot;$circle_1_r&quot;}}
  ]
 }
-</code></pre>
+</code></pre></div>
 <p>Kiwi solved it to <code>cx=176, cy=40, r=40</code> (<code>120 + 16 + 40 = 176</code>).</p>
 <h3 id="closed-per-domain-decoding-schema-llmpromptingpyplan_json_schema">Closed per-domain decoding schema (<code>llm/prompting.py::plan_json_schema</code>)</h3>
 <p>The schema sent to constrained decoders is built from the retrieved tools, not from
@@ -119,17 +119,7 @@ unknowns and relations; there is no computed coordinate anywhere:</p>
 </ul>
 <h2 id="the-ast-sandbox-coreast_sandboxpy">The AST sandbox (<code>core/ast_sandbox.py</code>)</h2>
 <p><code>validate_expression(text, scope, expected)</code> is the single entry point. The steps, in order:</p>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart LR
-  S[expr string] --&gt; L{≤ 2000 chars}
-  L --&gt; P[&quot;ast.parse(mode=&#x27;eval&#x27;)&quot;]
-  P --&gt; N{≤ 400 nodes}
-  N --&gt; M[&quot;_MacroExpander&lt;br/&gt;≤ 64 expansions&quot;]
-  M --&gt; C[&quot;_Checker&lt;br/&gt;whitelist + types&quot;]
-  C --&gt; T{expected type&lt;br/&gt;BOOL / NUMERIC}
-  T --&gt; F[&quot;_Folder&lt;br/&gt;exact rational folding&quot;]
-  F --&gt; VE[ValidatedExpr]
-  VE --&gt; U[&quot;units.normalize_problem_units&quot;]
-  U --&gt; B[&quot;ExprBuilder → Z3 / Kiwi / CP-SAT / SymPy objects&quot;]</pre></div>
+<p><img alt="The eight steps every constraint expression passes" src="diagrams/sandbox-pipeline.svg" /></p>
 <p><strong>Allowed syntax.</strong> Anything not listed is rejected with &ldquo;X nodes are not allowed&rdquo;.</p>
 <div class="tbl-wrap"><table>
 <thead>
@@ -210,19 +200,7 @@ the offending span (see the AST feedback example in <a href="02-turn-lifecycle.h
 <code>ortools</code>, <code>sympy</code> to their bridges and anything else to <code>DirectBridge</code>; bridges are created
 lazily and cached. (<code>DomainPlugin.default_solver</code> is declared on every plugin but nothing in
 <code>src/</code> or <code>tests/</code> reads it.)</p>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
-  P[SolveProblem] --&gt; B[&quot;bridge(plan.solver).solve&quot;]
-  B --&gt;|compile error / exception| ERR[ERROR]
-  B --&gt;|sat / optimal| RV[&quot;_postprocess → _verify_and_enrich&lt;br/&gt;re-check every required constraint and bound&quot;]
-  RV --&gt;|all hold| OK[SAT / OPTIMAL + soft, hints, objective, SI bindings]
-  RV --&gt;|Kiwi float noise only| CF[&quot;_confirm_noise: Z3 check_feasible near bindings&quot;]
-  CF --&gt;|confirmed| OK
-  CF --&gt;|Z3 proves infeasible| UNSAT
-  CF --&gt;|cannot confirm| ERR
-  RV --&gt;|real violation| ERR
-  B --&gt;|infeasible| DG[&quot;Z3 diagnose_unsat&lt;br/&gt;minimal unsat core&quot;]
-  DG --&gt;|core found| UNSAT[&quot;UNSAT + UnsatDiagnostic&quot;]
-  DG --&gt;|no proof| ERR</pre></div>
+<p><img alt="Solver trust rules: SAT is re-verified, UNSAT needs a Z3 core, crashes are ERROR" src="diagrams/solver-trust.svg" /></p>
 <ul>
 <li><code>SolverBridge.solve</code> never raises: <code>SolverCompileError</code> and any other exception become
   <code>SolveStatus.ERROR</code>.</li>
@@ -308,14 +286,6 @@ which the equivalence checker uses to rebuild each plan&rsquo;s effective specif
   <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#the-formalplan-contract-coreschemaspy">The FormalPlan contract (core/schemas.py)</a></li><li class="lvl-3"><a href="#closed-per-domain-decoding-schema-llmpromptingpyplan_json_schema">Closed per-domain decoding schema (llm/prompting.py::plan_json_schema)</a></li><li class="lvl-2"><a href="#reference-checks-orchestrator_check_references">Reference checks (Orchestrator._check_references)</a></li><li class="lvl-2"><a href="#the-ast-sandbox-coreast_sandboxpy">The AST sandbox (core/ast_sandbox.py)</a></li><li class="lvl-2"><a href="#units-solversunitspy">Units (solvers/units.py)</a></li><li class="lvl-2"><a href="#solverhub-dispatch-and-trust-rules-solvershubpy">SolverHub dispatch and trust rules (solvers/hub.py)</a></li><li class="lvl-3"><a href="#the-five-bridges">The five bridges</a></li><li class="lvl-3"><a href="#strength-semantics-all-solvers">Strength semantics (all solvers)</a></li><li class="lvl-2"><a href="#solverresult">SolverResult</a></li></ul></aside>
 </div>
 <script src="site.js"></script>
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const cur = document.documentElement.dataset.theme;
-  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
-  mermaid.initialize({
-    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
-  });
-</script>
 
 </body>
 </html>

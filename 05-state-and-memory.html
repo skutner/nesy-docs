@@ -37,57 +37,7 @@
 turn atomic: entity changes, the command tape, the turn log and the learned skill template
 all commit or roll back together.</p>
 <h2 id="schema">Schema</h2>
-<div class="mermaid-wrap"><pre class="mermaid">erDiagram
-  sessions ||--o{ entities : &quot;session_id&quot;
-  sessions ||--o{ turns : &quot;session_id&quot;
-  sessions ||--o{ commands : &quot;session_id&quot;
-  sessions {
-    TEXT session_id PK &quot;len(domain):domain/session&quot;
-    TEXT domain
-    INTEGER turn &quot;begin_turn counter&quot;
-    INTEGER seq &quot;mention counter&quot;
-  }
-  entities {
-    TEXT session_id PK
-    TEXT entity_id PK
-    TEXT entity_type
-    TEXT attributes_json
-    TEXT derived_json
-    INTEGER created_turn
-    INTEGER turn_id
-    INTEGER created_seq &quot;creation order&quot;
-    INTEGER mention_seq &quot;recency&quot;
-    TEXT updated_at
-  }
-  turns {
-    TEXT session_id PK
-    INTEGER turn_id PK
-    TEXT utterance
-    TEXT plan_json
-    TEXT result_json
-  }
-  commands {
-    TEXT session_id PK
-    INTEGER seq PK
-    INTEGER turn_id
-    TEXT command_json
-  }
-  tools {
-    INTEGER id PK
-    TEXT name UK &quot;domain.op&quot;
-    TEXT domain
-    TEXT spec_json
-  }
-  skills {
-    INTEGER id PK
-    TEXT domain
-    TEXT intent
-    TEXT intent_norm &quot;UNIQUE(domain, intent_norm)&quot;
-    TEXT plan_json
-    INTEGER uses
-  }
-  tools ||--|| tool_index : &quot;rowid (FTS5)&quot;
-  skills ||--|| skill_index : &quot;rowid (FTS5)&quot;</pre></div>
+<p><img alt="WorldState and SkillMemory tables on one SQLite connection" src="diagrams/sqlite-tables.svg" /></p>
 <p><code>tool_index(name, domain, description, tags)</code> and <code>skill_index(intent)</code> are FTS5 virtual
 tables with <code>tokenize = 'porter unicode61'</code>. There are no explicit secondary indexes; lookups
 use the primary keys.</p>
@@ -141,18 +91,18 @@ use the primary keys.</p>
 <p>Read-only constants are what expressions can reference as <code>entity.attr</code>: numeric and boolean
 attributes with identifier keys, overlaid with the derived values.</p>
 <h3 id="savepoints">Savepoints</h3>
-<pre><code class="language-text">checkpoint()  → SAVEPOINT nesy_sp_&lt;n&gt;          (n from a process-wide counter)
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">checkpoint()  → SAVEPOINT nesy_sp_&lt;n&gt;          (n from a process-wide counter)
 commit(cp)    → RELEASE nesy_sp_&lt;n&gt;
 rollback(cp)  → ROLLBACK TO nesy_sp_&lt;n&gt;; RELEASE nesy_sp_&lt;n&gt;
 transaction() → context manager: commit on success, rollback on exception
-</code></pre>
+</code></pre></div>
 <p>The savepoint stack is shared by every store on the connection (<code>_ConnectionState</code>), so
 rolling back an outer savepoint also discards savepoints opened later by another store, such
 as skill memory&rsquo;s <code>nesy_mem_&lt;n&gt;</code>. Unknown or already-released checkpoint ids raise
 <code>StateError</code>. File databases are opened with <code>isolation_level=None</code> and <code>journal_mode=WAL</code>.</p>
 <h3 id="the-table-the-model-sees-prompt_summary">The table the model sees (<code>prompt_summary</code>)</h3>
 <p>Observed after the four canonical drawing turns:</p>
-<pre><code class="language-text">WORLD STATE (4 entities; rank 1 = most recently mentioned):
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">WORLD STATE (4 entities; rank 1 = most recently mentioned):
 | rank | id | type | attributes | read-only constants (use as &lt;id&gt;.&lt;name&gt;) |
 | 1 | square_1 | rect | color=blue height=20 width=20 x=50 y=30 | bottom=30 cx=60 cy=40 height=20 left=50 right=70 top=50 width=20 |
 | 2 | rect_1 | rect | color=blue height=80 width=120 x=0 y=0 | bottom=0 cx=60 cy=40 height=80 left=0 right=120 top=80 width=120 |
@@ -160,7 +110,7 @@ as skill memory&rsquo;s <code>nesy_mem_&lt;n&gt;</code>. Unknown or already-rele
 | 4 | circle_1 | circle | color=red cx=176 cy=40 r=40 | bottom=0 cx=176 cy=40 height=80 left=136 right=216 top=80 width=80 |
 Most recently mentioned entity ('it'/'its'): square_1
 Creation order ('the first X'): rect_1, circle_1, ellipse_1, square_1
-</code></pre>
+</code></pre></div>
 <p>At most 24 rows are shown (older entities are counted, not listed). Cells are escaped so
 entity data cannot break the table. Ranking by recency is the whole coreference mechanism:
 &ldquo;it&rdquo; resolves to rank 1 and &ldquo;the first rectangle&rdquo; to the creation-order line, and the model
@@ -207,14 +157,6 @@ prompt as <code>VERIFIED EXAMPLES</code>.</p>
   <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#schema">Schema</a></li><li class="lvl-2"><a href="#world-state">World state</a></li><li class="lvl-3"><a href="#savepoints">Savepoints</a></li><li class="lvl-3"><a href="#the-table-the-model-sees-prompt_summary">The table the model sees (prompt_summary)</a></li><li class="lvl-3"><a href="#sessions-and-persistence">Sessions and persistence</a></li><li class="lvl-2"><a href="#skill-memory">Skill memory</a></li><li class="lvl-3"><a href="#tool-retrieval">Tool retrieval</a></li><li class="lvl-3"><a href="#verified-skill-templates">Verified skill templates</a></li></ul></aside>
 </div>
 <script src="site.js"></script>
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const cur = document.documentElement.dataset.theme;
-  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
-  mermaid.initialize({
-    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
-  });
-</script>
 
 </body>
 </html>

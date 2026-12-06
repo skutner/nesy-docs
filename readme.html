@@ -39,7 +39,7 @@ after <em>that meeting</em>&rdquo;) against an explicit world-state table. It em
 <code>FormalPlan</code>: symbolic variables, constraints and operation calls. Formal solvers compute
 every number and prove every constraint before anything touches the target program:
 Kiwi/Cassowary, Z3, OR-Tools CP-SAT, and SymPy with Pint units.</p>
-<pre><code class="language-text">utterance + WorldState table + top-k tools (FTS5/BM25) + verified examples
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">utterance + WorldState table + top-k tools (FTS5/BM25) + verified examples
    │
    ▼  [Generate]  StructuredLLMBackend ── MLX+Outlines │ OpenAI-compatible │ deterministic mock
 FormalPlan JSON (Pydantic v2, closed per-domain JSON schema)
@@ -51,20 +51,20 @@ FormalPlan JSON (Pydantic v2, closed per-domain JSON schema)
    ▼  [Equivalence] optional 2nd sample; Z3 proves identical post-state or returns a witness
    ▼  [Execute &amp; Commit] deterministic handlers → command tape, SVG/artifacts, recency stack,
                          episodic skill memory (all inside one transaction)
-</code></pre>
+</code></pre></div>
 <h2 id="install">Install</h2>
-<pre><code class="language-bash">uv sync                 # core engine + dev tools (Python &gt;= 3.12)
-uv sync --extra mlx     # optional: native Apple-Silicon inference (mlx-lm + outlines)
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">uv</span> sync                 <span class="tok-c"># core engine + dev tools (Python &gt;= 3.12)</span>
+<span class="tok-cmd">uv</span> sync --extra mlx     <span class="tok-c"># optional: native Apple-Silicon inference (mlx-lm + outlines)</span>
+</code></pre></div>
 <h2 id="quickstart">Quickstart</h2>
-<pre><code class="language-bash">uv run nesy demo                       # all 3 domains + self-repair + ambiguity; writes demo_out/
-uv run nesy repl --domain drawing      # interactive multi-turn session
-uv run nesy run -d scheduling &quot;Alice is busy from 9:00 to 10:30&quot; \
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">uv</span> run nesy demo                       <span class="tok-c"># all 3 domains + self-repair + ambiguity; writes demo_out/</span>
+<span class="tok-cmd">uv</span> run nesy repl --domain drawing      <span class="tok-c"># interactive multi-turn session</span>
+<span class="tok-cmd">uv</span> run nesy run -d scheduling &quot;Alice is busy from 9:00 to 10:30&quot; \
     &quot;schedule a 60 minute design review with Alice and Bob before noon&quot;
-uv run nesy tools --query &quot;draw an oval&quot; -k 3   # BM25 top-k tool retrieval
-uv run nesy bench -n 20                # latency percentiles
-uv run nesy mcp                        # Model Context Protocol server on stdio
-</code></pre>
+<span class="tok-cmd">uv</span> run nesy tools --query &quot;draw an oval&quot; -k 3   <span class="tok-c"># BM25 top-k tool retrieval</span>
+<span class="tok-cmd">uv</span> run nesy bench -n 20                <span class="tok-c"># latency percentiles</span>
+<span class="tok-cmd">uv</span> run nesy mcp                        <span class="tok-c"># Model Context Protocol server on stdio</span>
+</code></pre></div>
 <p>Without a model configured, every command uses the offline <code>DeterministicMockBackend</code>. It is a
 small rule-based semantic parser, contributed by each domain, that emits symbolic plans the way
 an LLM would. Select a real model with <code>NESY_BACKEND=mlx</code> or <code>NESY_BACKEND=openai</code> (see below).</p>
@@ -106,7 +106,7 @@ an LLM would. Select a real model with <code>NESY_BACKEND=mlx</code> or <code>NE
 </tbody>
 </table></div>
 <p>Turn 2&rsquo;s plan (abbreviated) contains no coordinates computed by the model:</p>
-<pre><code class="language-json">{&quot;coreference_map&quot;: {&quot;its&quot;: &quot;rect_1&quot;}, &quot;solver&quot;: &quot;kiwi&quot;,
+<div class="code-block"><div class="code-head"><span>json</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-json">{&quot;coreference_map&quot;: {&quot;its&quot;: &quot;rect_1&quot;}, &quot;solver&quot;: &quot;kiwi&quot;,
  &quot;variables&quot;: [{&quot;name&quot;: &quot;circle_1_cx&quot;, &quot;sort&quot;: &quot;real&quot;}, {&quot;name&quot;: &quot;circle_1_cy&quot;, &quot;sort&quot;: &quot;real&quot;},
                {&quot;name&quot;: &quot;circle_1_r&quot;, &quot;sort&quot;: &quot;real&quot;, &quot;default_hint&quot;: 40}],
  &quot;constraints&quot;: [
@@ -114,7 +114,7 @@ an LLM would. Select a real model with <code>NESY_BACKEND=mlx</code> or <code>NE
    {&quot;id&quot;: &quot;c_align_y&quot;, &quot;expr&quot;: &quot;circle_1_cy == rect_1.cy&quot;, &quot;strength&quot;: &quot;strong&quot;}],
  &quot;operations&quot;: [{&quot;op_name&quot;: &quot;draw_circle&quot;, &quot;entity_id&quot;: &quot;circle_1&quot;,
                  &quot;args&quot;: {&quot;cx&quot;: &quot;$circle_1_cx&quot;, &quot;cy&quot;: &quot;$circle_1_cy&quot;, &quot;r&quot;: &quot;$circle_1_r&quot;}}]}
-</code></pre>
+</code></pre></div>
 <p>The drawing domain adds canvas-bound and positive-size axioms as tracked constraints. If a
 plan pushes a shape off the canvas, Kiwi raises <code>UnsatisfiableConstraint</code>, Z3 extracts the
 minimal core (for example <code>c_above, axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry</code>), and
@@ -216,7 +216,7 @@ exercised by <code>tests/test_cli_mcp.py</code>. It places books on a 100 cm she
 overlaps and overflow surface as unsat cores:</p>
 <!-- example:shelf-domain -->
 
-<pre><code class="language-python">from collections.abc import Mapping
+<div class="code-block"><div class="code-head"><span>python</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-python">from collections.abc import Mapping
 from typing import Any
 
 from nesy.core.schemas import BackendSolver, ConstraintSpec, OperationCall
@@ -258,19 +258,19 @@ class ShelfDomain(DomainPlugin):
             return {&quot;solver&quot;: &quot;ortools&quot;, &quot;variables&quot;: [{&quot;name&quot;: &quot;pos&quot;, &quot;sort&quot;: &quot;int&quot;}],
                     &quot;objective&quot;: {&quot;sense&quot;: &quot;minimize&quot;, &quot;expr&quot;: &quot;pos&quot;}, &quot;operations&quot;: [op]}
         return [MockRule(&quot;place&quot;, r&quot;put a (?P&lt;w&gt;\d+) cm book on the shelf&quot;, build)]
-</code></pre>
+</code></pre></div>
 <p>Use it with <code>create_orchestrator(ShelfDomain(), config=EngineConfig(backend="mock"))</code>, or
 register it under the <code>nesy.domains</code> entry point:</p>
-<pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
+<div class="code-block"><div class="code-head"><span>toml</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
 shelf = &quot;my_package.shelf:ShelfDomain&quot;
-</code></pre>
+</code></pre></div>
 <h2 id="running-live-models-on-apple-silicon-mlx">Running live models on Apple Silicon (MLX)</h2>
-<pre><code class="language-bash">uv sync --extra mlx
-# Fast default (~4.5 GB download on first use):
-NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run nesy repl --domain drawing
-# Sparse MoE (~18 GB, ~3B active parameters/token; comfortable in 96 GB unified memory):
-NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-30B-A3B-4bit uv run nesy repl --domain drawing
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">uv</span> sync --extra mlx
+<span class="tok-c"># Fast default (~4.5 GB download on first use):</span>
+<span class="tok-env">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit </span><span class="tok-cmd">uv</span> run nesy repl --domain drawing
+<span class="tok-c"># Sparse MoE (~18 GB, ~3B active parameters/token; comfortable in 96 GB unified memory):</span>
+<span class="tok-env">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-30B-A3B-4bit </span><span class="tok-cmd">uv</span> run nesy repl --domain drawing
+</code></pre></div>
 <p><code>MLXOutlinesBackend</code> imports <code>mlx_lm</code> and <code>outlines</code> lazily. It renders the chat template with
 Qwen3 thinking disabled, then compiles the closed per-domain <code>FormalPlan</code> schema into an Outlines
 JSON-schema logits processor. That schema makes <code>op_name</code> a union of <code>const</code> values and gives
@@ -278,15 +278,15 @@ each operation its own argument object, so invented tools or argument names cann
 If Outlines is missing, the backend falls back to plain <code>mlx_lm.generate</code> and relies on the
 Verify → Repair loop.</p>
 <h3 id="openai-compatible-local-servers-vllm-mlx-lm-studio-ollama">OpenAI-compatible local servers (vllm-mlx, LM Studio, Ollama)</h3>
-<pre><code class="language-bash">NESY_BACKEND=openai NESY_BASE_URL=http://localhost:8000/v1 NESY_MODEL=&lt;served-model-id&gt; uv run nesy repl
-NESY_BACKEND=openai NESY_BASE_URL=http://localhost:1234/v1 NESY_MODEL=&lt;model&gt; uv run nesy repl   # LM Studio
-NESY_BACKEND=openai NESY_BASE_URL=http://localhost:11434/v1 NESY_MODEL=qwen3:8b uv run nesy repl # Ollama
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-env">NESY_BACKEND=openai NESY_BASE_URL=http://localhost:8000/v1 NESY_MODEL=&lt;served-model-id&gt; </span><span class="tok-cmd">uv</span> run nesy repl
+<span class="tok-env">NESY_BACKEND=openai NESY_BASE_URL=http://localhost:1234/v1 NESY_MODEL=&lt;model&gt; </span><span class="tok-cmd">uv</span> run nesy repl   <span class="tok-c"># LM Studio</span>
+<span class="tok-env">NESY_BACKEND=openai NESY_BASE_URL=http://localhost:11434/v1 NESY_MODEL=qwen3:8b </span><span class="tok-cmd">uv</span> run nesy repl <span class="tok-c"># Ollama</span>
+</code></pre></div>
 <p>Requests use <code>response_format = {"type": "json_schema", ...}</code>. <code>&lt;think&gt;</code> blocks and code
 fences are stripped before validation. <code>NESY_API_KEY</code> is sent as a bearer token when set.</p>
 <h3 id="live-end-to-end-tests">Live end-to-end tests</h3>
-<pre><code class="language-bash">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run pytest -m live_llm -v
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-env">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit </span><span class="tok-cmd">uv</span> run pytest -m live_llm -v
+</code></pre></div>
 <p>The default test run uses the deterministic backend. Select <code>-m live_llm</code> to run the
 real-model drawing, scheduling and engineering tests.</p>
 <h2 id="mcp-server">MCP server</h2>
@@ -311,8 +311,8 @@ old and new keys both contain history for the same session, the server reports a
 and preserves both histories. Reading a cold session leaves the session cache untouched.
 The server initializes the configured LLM on the first generation request.</p>
 <p>Example client configuration:</p>
-<pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
-</code></pre>
+<div class="code-block"><div class="code-head"><span>json</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
+</code></pre></div>
 <h2 id="nesy-web-cpu-only-browser-engine"><code>nesy-web</code> — CPU-Only Browser Engine</h2>
 <p><code>web/</code> runs the full neuro-symbolic loop locally inside the browser with <strong>zero server calls and zero GPU requirement</strong>, sharing declarative manifests (<code>domains_spec/{drawing,scheduling,engineering,shelf}.spec.json</code> and <code>domains_spec/unit_manifest.v1.json</code>) and 521 differential golden parity fixtures (<code>tests/golden_parity/</code>) with the Python oracle.</p>
 <ul>
@@ -322,30 +322,30 @@ The server initializes the configured LLM on the first generation request.</p>
 <li><strong>CPU WASM Inference:</strong> <code>@wllama/wllama@4.0.0</code> with OPFS GGUF + KV slot cache, dynamic unpruned per-operation/per-formula GBNF (<code>&lt;= 12</code> tools never pruned), and additive full-suffix KV re-decode on <code>@e</code>/<code>@op</code> handles.</li>
 <li><strong>Distilled Student (<code>distillation/</code>):</strong> <code>SmolLM2-135M-Instruct</code> fine-tuned via 4-gate oracle verification (<code>8,000/8,000</code> passed, <code>4,168</code> unique skeletons) and quantized to <code>Q4_K_M</code> (<code>100.57 MiB</code>, <code>web/models/nesy-smollm2-135m-q4_k_m.gguf</code>, gitignored). Achieves <strong>0% false-SAT / 0% false-UNSAT / 0% partial commits / 0% wrong-intent commits</strong>, <strong>90.0%</strong> exact held-out accuracy on Tier A (<code>289.2 ms</code> p50, <code>595.0 ms</code> p95), and <strong>100.0%</strong> (<code>8/8</code>) on header-free Tier C (<code>1,048.6 ms</code> p50).</li>
 </ul>
-<pre><code class="language-bash">pnpm --dir web install
-pnpm --dir web build
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">pnpm</span> --dir web install
+<span class="tok-cmd">pnpm</span> --dir web build
 
-# Tier A — isolated multi-thread WASM SIMD (COOP/COEP enabled, default)
-pnpm --dir web --filter @nesy/app preview --port 4181
+<span class="tok-c"># Tier A — isolated multi-thread WASM SIMD (COOP/COEP enabled, default)</span>
+<span class="tok-cmd">pnpm</span> --dir web --filter @nesy/app preview --port 4181
 
-# Tier C — header-free single-thread WASM SIMD (COOP/COEP disabled)
-NESY_ISOLATED=0 pnpm --dir web --filter @nesy/app preview --port 4182
-</code></pre>
+<span class="tok-c"># Tier C — header-free single-thread WASM SIMD (COOP/COEP disabled)</span>
+<span class="tok-env">NESY_ISOLATED=0 </span><span class="tok-cmd">pnpm</span> --dir web --filter @nesy/app preview --port 4182
+</code></pre></div>
 <p>For full package details, query parameters, and manual browser testing steps, see <a href="web-guide.html">web/README.md</a>, <a href="08-browser-engine.html">docs/08-browser-engine.md</a>, and <a href="distillation-guide.html">distillation/README.md</a>.</p>
 <h2 id="development">Development</h2>
-<pre><code class="language-bash"># Python oracle
-uv run pytest -v                 # 429 offline tests (+ 3 live_llm via -m live_llm)
-uv run ruff check .
-uv run pyright &amp;&amp; uv run pyright distillation/
-uv run nesy demo                 # exits non-zero if any verification check fails
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-c"># Python oracle</span>
+<span class="tok-cmd">uv</span> run pytest -v                 <span class="tok-c"># 429 offline tests (+ 3 live_llm via -m live_llm)</span>
+<span class="tok-cmd">uv</span> run ruff check .
+<span class="tok-cmd">uv</span> run pyright &amp;&amp; uv run pyright distillation/
+<span class="tok-cmd">uv</span> run nesy demo                 <span class="tok-c"># exits non-zero if any verification check fails</span>
 
-# Browser engine (web/)
-pnpm --dir web lint &amp;&amp; pnpm --dir web typecheck
-pnpm --dir web build
-pnpm --dir web test              # Vitest: security AST scan, 521 parity fixtures, 260 AST fuzz cases
-pnpm --dir web test:e2e          # Playwright: Gates 3, 4 &amp; live-GGUF Gate 5 (Chromium + WebKit)
-pnpm --dir web bench:phase0      # Phase 0 WASM SIMD &amp; opfs-sahpool benchmark suite
-</code></pre>
+<span class="tok-c"># Browser engine (web/)</span>
+<span class="tok-cmd">pnpm</span> --dir web lint &amp;&amp; pnpm --dir web typecheck
+<span class="tok-cmd">pnpm</span> --dir web build
+<span class="tok-cmd">pnpm</span> --dir web test              <span class="tok-c"># Vitest: security AST scan, 521 parity fixtures, 260 AST fuzz cases</span>
+<span class="tok-cmd">pnpm</span> --dir web test:e2e          <span class="tok-c"># Playwright: Gates 3, 4 &amp; live-GGUF Gate 5 (Chromium + WebKit)</span>
+<span class="tok-cmd">pnpm</span> --dir web bench:phase0      <span class="tok-c"># Phase 0 WASM SIMD &amp; opfs-sahpool benchmark suite</span>
+</code></pre></div>
 <p>Python environment variables: <code>NESY_BACKEND</code> (<code>mock|openai|mlx</code>), <code>NESY_MODEL</code>, <code>NESY_BASE_URL</code>,
 <code>NESY_API_KEY</code>, <code>NESY_MAX_RETRIES</code>, <code>NESY_CHECK_AMBIGUITY</code>, <code>NESY_DB</code> (SQLite file for
 persistent state and skill memory). Browser server variable: <code>NESY_ISOLATED</code> (<code>1</code> default for

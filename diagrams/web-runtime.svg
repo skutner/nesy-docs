@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="476" viewBox="0 0 900 476" role="img" aria-label="nesy-web runtime: the page hosts the UI and the wllama client; one SYM_W worker owns the tab coordinator, turn queue, orchestrators, solvers and the OPFS SQLite database; other tabs defer to the single writer through Web Locks and BroadcastChannel.">
+<title>nesy-web runtime: the page hosts the UI and the wllama client; one SYM_W worker owns the tab coordinator, turn queue, orchestrators, solvers and the OPFS SQLite database; other tabs defer to the single writer through Web Locks and BroadcastChannel.</title>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#eef5fb}
+.b{font-weight:600;font-size:15px}.s{fill:#a8bdd1}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.a{fill:#8fd3ff}.r{fill:#ff5c8a}.k{fill:#0a2540;font-weight:700;font-size:12.5px}.c{text-anchor:middle}.t{font-size:11.5px}
+.bx{fill:#0f2f52;stroke:#2b5179;stroke-width:1.3}.bxa{fill:#0f2f52;stroke:#8fd3ff;stroke-width:2}.bxr{fill:#0f2f52;stroke:#ff5c8a;stroke-width:2}
+.fr{fill:none;stroke:#3d6a99;stroke-width:1.3;stroke-dasharray:6 5}
+.e{stroke:#a8bdd1;stroke-width:1.6;fill:none}.ea{stroke:#8fd3ff;stroke-width:2.2;fill:none}.er{stroke:#ff5c8a;stroke-width:2.2;fill:none}.d{stroke-dasharray:6 5}
+.route{stroke:#8fd3ff;stroke-width:6;fill:none;stroke-linecap:round}.stn{fill:#0a2540;stroke:#eef5fb;stroke-width:3}
+</style>
+<defs><marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8bdd1"/></marker><marker id="ka" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker><marker id="kr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff5c8a"/></marker></defs>
+<rect width="900" height="476" rx="12" fill="#0a2540"/>
+<rect class="bx" x="20" y="20" width="380" height="190" rx="8"/>
+<text class="b" x="38" y="46">Page (main.ts)</text>
+<text class="s" x="38" y="72">UI: canvas, timeline, gauges, inspector</text>
+<text class="s" x="38" y="92">probeCapabilities() picks the tier</text>
+<text class="s" x="38" y="112">WllamaNeuralClient: GGUF + GBNF</text>
+<text class="s" x="38" y="132">decoding (wllama runs its own</text>
+<text class="s" x="38" y="152">WASM threads)</text>
+<rect class="bxa" x="500" y="20" width="380" height="190" rx="8"/>
+<text class="b" x="518" y="46">SYM_W worker (sym_worker.ts)</text>
+<text class="s" x="518" y="72">TabCoordinator: single writer per origin</text>
+<text class="s" x="518" y="92">TurnQueue (FIFO) → TurnOrchestrator</text>
+<text class="s" x="518" y="112">for drawing, scheduling, engineering, shelf</text>
+<text class="s" x="518" y="132">SolverHub: exact BigInt solvers</text>
+<text class="s" x="518" y="152">WorldState + SkillMemory (SQLite)</text>
+<path class="ea" d="M400 80 H498" marker-end="url(#ka)"/>
+<text class="m c t" x="450" y="72">turn RPC</text>
+<path class="ea" d="M500 140 H402" marker-end="url(#ka)"/>
+<text class="m c t" x="450" y="132">neural RPC</text>
+<text class="s c t" x="450" y="186">strict</text>
+<text class="s c t" x="450" y="200">JSON</text>
+<path class="e" d="M210 210 V258" marker-end="url(#k)"/>
+<path class="e" d="M650 210 V258" marker-end="url(#k)"/>
+<rect class="bx" x="20" y="260" width="380" height="76" rx="8"/>
+<text class="b" x="38" y="286">OPFS model cache</text>
+<text class="s" x="38" y="308">GGUF weights + KV slots (opfs_cache.ts)</text>
+<rect class="bx" x="500" y="260" width="300" height="76" rx="8"/>
+<text class="b" x="518" y="286">OPFS SQLite</text>
+<text class="s" x="518" y="308">opfs-sahpool, or :memory: fallback</text>
+<rect class="fr" x="500" y="380" width="380" height="76" rx="8"/>
+<text class="b" x="518" y="406">Other tabs</text>
+<text class="s" x="518" y="428">Web Locks + BroadcastChannel; failover</text>
+<path class="e d" d="M850 380 V212" marker-end="url(#k)"/>
+<text class="s" x="20" y="396">The page spawns only SYM_W. The model runs on the page</text>
+<text class="s" x="20" y="416">because nested workers are restricted in Safari/WebKit;</text>
+<text class="s" x="20" y="436">SYM_W asks for a decode over the neural RPC.</text>
+</svg>

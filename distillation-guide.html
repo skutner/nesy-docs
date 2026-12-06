@@ -69,12 +69,12 @@
    records SHA-256 + <code>val_loss_curve</code> in <code>distillation/artifacts/student_manifest.json</code>.</li>
 </ol>
 <h2 id="validated-run-gate-5-results">Validated Run (Gate 5 Results)</h2>
-<pre><code class="language-bash">HF_HUB_DISABLE_XET=1 uv run python -m distillation.train_sft \
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-env">HF_HUB_DISABLE_XET=1 </span><span class="tok-cmd">uv</span> run python -m distillation.train_sft \
   --base-model HuggingFaceTB/SmolLM2-135M-Instruct \
   --total 8000 --iters 700 --batch-size 16 --lr 3e-4 --num-layers -1 \
   --eval-per-domain 10 \
   --out-gguf web/models/nesy-smollm2-135m-q4_k_m.gguf
-</code></pre>
+</code></pre></div>
 <p>Useful flags:
 - <code>--skip-train</code> — run dataset synthesis + 4-gate oracle verification + <code>gate5_eval.json</code> export only.
 - <code>--fuse-only</code> — re-fuse, export, and quantize existing adapters without retraining.

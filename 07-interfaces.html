@@ -183,8 +183,8 @@ from the database on reuse). With <code>:memory:</code> a new session past the l
 committed state is never silently dropped. Non-mock sessions share one lazily created backend,
 so MLX weights load once; mock backends are cached per domain.</p>
 <p>Example client configuration:</p>
-<pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
-</code></pre>
+<div class="code-block"><div class="code-head"><span>json</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
+</code></pre></div>
 <h2 id="configuration-srcnesyconfigpy">Configuration (<code>src/nesy/config.py</code>)</h2>
 <p><code>EngineConfig.from_env(**overrides)</code>; explicit overrides (including CLI flags) win over the
 environment.</p>
@@ -385,11 +385,11 @@ fault injection, so live-model runs report 19 checks. The 2026-12-05 live logs i
 </tr>
 </tbody>
 </table></div>
-<pre><code class="language-bash">uv run pytest -v
-uv run ruff check .
-uv run pyright
-NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run pytest -m live_llm -v
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">uv</span> run pytest -v
+<span class="tok-cmd">uv</span> run ruff check .
+<span class="tok-cmd">uv</span> run pyright
+<span class="tok-env">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit </span><span class="tok-cmd">uv</span> run pytest -m live_llm -v
+</code></pre></div>
     </article>
     <nav class="pager" aria-label="Pagination">
       <a href="06-domains.html"><small>← Previous</small><strong>06 · Domains</strong></a>

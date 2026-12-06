@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="466" viewBox="0 0 900 466" role="img" aria-label="Solver trust rules: SAT answers are re-verified, Kiwi float noise is confirmed by Z3, infeasible results need a Z3 unsat core, and crashes become ERROR.">
+<title>Solver trust rules: SAT answers are re-verified, Kiwi float noise is confirmed by Z3, infeasible results need a Z3 unsat core, and crashes become ERROR.</title>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#eef5fb}
+.b{font-weight:600;font-size:15px}.s{fill:#a8bdd1}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.a{fill:#8fd3ff}.r{fill:#ff5c8a}.k{fill:#0a2540;font-weight:700;font-size:12.5px}.c{text-anchor:middle}.t{font-size:11.5px}
+.bx{fill:#0f2f52;stroke:#2b5179;stroke-width:1.3}.bxa{fill:#0f2f52;stroke:#8fd3ff;stroke-width:2}.bxr{fill:#0f2f52;stroke:#ff5c8a;stroke-width:2}
+.fr{fill:none;stroke:#3d6a99;stroke-width:1.3;stroke-dasharray:6 5}
+.e{stroke:#a8bdd1;stroke-width:1.6;fill:none}.ea{stroke:#8fd3ff;stroke-width:2.2;fill:none}.er{stroke:#ff5c8a;stroke-width:2.2;fill:none}.d{stroke-dasharray:6 5}
+.route{stroke:#8fd3ff;stroke-width:6;fill:none;stroke-linecap:round}.stn{fill:#0a2540;stroke:#eef5fb;stroke-width:3}
+</style>
+<defs><marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8bdd1"/></marker><marker id="ka" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker><marker id="kr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff5c8a"/></marker></defs>
+<rect width="900" height="466" rx="12" fill="#0a2540"/>
+<rect class="bxa" x="250" y="20" width="400" height="56" rx="8"/>
+<text class="m b c" x="450" y="44">bridge(plan.solver).solve(problem)</text>
+<text class="s c" x="450" y="64">Kiwi · Z3 · CP-SAT · SymPy + Pint · direct</text>
+<path class="e" d="M450 76 V98 M120 98 H780"/>
+<path class="e" d="M120 98 V126" marker-end="url(#k)"/>
+<rect class="bx" x="20" y="128" width="200" height="52" rx="8"/>
+<text class="b c" x="120" y="150">sat or optimal</text>
+<text class="s c" x="120" y="170">solver found an answer</text>
+<path class="e" d="M120 180 V206" marker-end="url(#k)"/>
+<rect class="bx" x="20" y="208" width="200" height="80" rx="8"/>
+<text class="s c" x="120" y="232">re-check every required</text>
+<text class="s c" x="120" y="252">constraint and bound,</text>
+<text class="s c" x="120" y="272">1e-12 relative</text>
+<path class="e" d="M120 288 V312" marker-end="url(#k)"/>
+<rect x="30.0" y="316" width="180" height="30" rx="15" fill="#8fd3ff"/><text class="k c" x="120" y="336" style="font-weight:700;font-size:12.5px">accepted: all hold</text>
+<rect x="30.0" y="356" width="180" height="30" rx="15" fill="#ff5c8a"/><text class="k c" x="120" y="376" style="font-weight:700;font-size:12.5px">ERROR: a check fails</text>
+<path class="e" d="M340 98 V126" marker-end="url(#k)"/>
+<rect class="bx" x="240" y="128" width="200" height="52" rx="8"/>
+<text class="b c" x="340" y="150">Kiwi float noise</text>
+<text class="s c" x="340" y="170">holds only within ~1e-8</text>
+<path class="e" d="M340 180 V206" marker-end="url(#k)"/>
+<rect class="bx" x="240" y="208" width="200" height="80" rx="8"/>
+<text class="s c" x="340" y="232">Z3 check_feasible</text>
+<text class="s c" x="340" y="252">near the returned</text>
+<text class="s c" x="340" y="272">bindings</text>
+<path class="e" d="M340 288 V312" marker-end="url(#k)"/>
+<rect x="250.0" y="316" width="180" height="30" rx="15" fill="#8fd3ff"/><text class="k c" x="340" y="336" style="font-weight:700;font-size:12.5px">accepted: confirmed</text>
+<rect x="250.0" y="356" width="180" height="30" rx="15" fill="#0a2540" stroke="#ff5c8a" stroke-width="1.8"/><text class="r c" x="340" y="376" style="font-weight:700;font-size:12.5px">UNSAT + core: proved</text>
+<rect x="250.0" y="396" width="180" height="30" rx="15" fill="#ff5c8a"/><text class="k c" x="340" y="416" style="font-weight:700;font-size:12.5px">ERROR: unconfirmed</text>
+<path class="e" d="M560 98 V126" marker-end="url(#k)"/>
+<rect class="bx" x="460" y="128" width="200" height="52" rx="8"/>
+<text class="b c" x="560" y="150">infeasible</text>
+<text class="s c" x="560" y="170">no solution found</text>
+<path class="e" d="M560 180 V206" marker-end="url(#k)"/>
+<rect class="bx" x="460" y="208" width="200" height="80" rx="8"/>
+<text class="s c" x="560" y="232">Z3 diagnose_unsat,</text>
+<text class="s c" x="560" y="252">minimized</text>
+<text class="s c" x="560" y="272">unsat core</text>
+<path class="e" d="M560 288 V312" marker-end="url(#k)"/>
+<rect x="470.0" y="316" width="180" height="30" rx="15" fill="#0a2540" stroke="#ff5c8a" stroke-width="1.8"/><text class="r c" x="560" y="336" style="font-weight:700;font-size:12.5px">UNSAT + core</text>
+<rect x="470.0" y="356" width="180" height="30" rx="15" fill="#ff5c8a"/><text class="k c" x="560" y="376" style="font-weight:700;font-size:12.5px">ERROR: no proof</text>
+<path class="e" d="M780 98 V126" marker-end="url(#k)"/>
+<rect class="bx" x="680" y="128" width="200" height="52" rx="8"/>
+<text class="b c" x="780" y="150">crash</text>
+<text class="s c" x="780" y="170">compile error, exception</text>
+<path class="e" d="M780 180 V312" marker-end="url(#k)"/>
+<rect x="690.0" y="316" width="180" height="30" rx="15" fill="#ff5c8a"/><text class="k c" x="780" y="336" style="font-weight:700;font-size:12.5px">ERROR</text>
+<text class="s c" x="450" y="446">A bridge never raises. SAT is never taken on trust. UNSAT always comes with a Z3 core.</text>
+</svg>

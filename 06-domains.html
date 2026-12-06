@@ -38,9 +38,9 @@ no domain-specific branches; everything below goes through <code>DomainPlugin</c
 (<code>src/nesy/registry/domain.py</code>).</p>
 <h2 id="the-plugin-contract">The plugin contract</h2>
 <h3 id="operations-deterministic_op">Operations: <code>@deterministic_op</code></h3>
-<pre><code class="language-python">@deterministic_op(description=&quot;Place a book at pos (cm) with a width (cm)&quot;, creates=&quot;book&quot;)
+<div class="code-block"><div class="code-head"><span>python</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-python">@deterministic_op(description=&quot;Place a book at pos (cm) with a width (cm)&quot;, creates=&quot;book&quot;)
 def place_book(self, ctx: OpContext, pos: int, width: int) -&gt; OpOutcome: ...
-</code></pre>
+</code></pre></div>
 <ul>
 <li>The decorator stores <code>OpMeta(name, description, tags, creates, entity_prefix,
   requires_existing)</code> on the function. <code>entity_prefix</code> defaults to <code>creates</code>.</li>
@@ -173,9 +173,9 @@ literal becomes the literal), added to the solver problem as tracked constraints
 <p><code>DomainRegistry.discover()</code> registers the three built-ins first, then the <code>nesy.domains</code>
 entry-point group, both with <code>setdefault</code>, so an entry point cannot replace a built-in name.
 <code>create(name)</code> imports lazily and checks that <code>plugin.name == name</code>.</p>
-<pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
+<div class="code-block"><div class="code-head"><span>toml</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
 shelf = &quot;my_package.shelf:ShelfDomain&quot;
-</code></pre>
+</code></pre></div>
 <p>The README contains a complete 50-line <code>ShelfDomain</code> (CP-SAT, <code>NoOverlap</code> axioms) that
 <code>tests/test_cli_mcp.py</code> imports and runs.</p>
 <h2 id="drawing-domainsdrawing">drawing (<code>domains/drawing/</code>)</h2>

@@ -37,18 +37,7 @@
 <hr />
 <h2 id="1-two-tier-ir-shared-declarative-manifests">1. Two-Tier IR &amp; Shared Declarative Manifests</h2>
 <p>Instead of having a tiny quantized browser model emit raw constraints and floating-point arithmetic, <code>nesy-web</code> splits planning into two deterministic stages shared between Python and TypeScript:</p>
-<pre><code class="language-text">utterance
-  │
-  ▼  SpanPreTagger  (src/nesy/core/intent_schemas.py ↔ web/packages/core/src/intent_schema.ts)
-SpanTable { numbers: {n}, times: {t}, texts: {x}, refs }   (exact string lexemes, zero raw floats)
-  │
-  ▼  Tier-0 (100%-span PEG / protected SHA-256 skeleton cache) OR Tier-2 (wllama + dynamic GBNF)
-IntentPlan  (kind: &quot;commit&quot; | &quot;abstain&quot;, @e aliases, same-turn {s: idx} refs, AffineExpr, tri-state bools)
-  │
-  ▼  Deterministic Lowerer  (src/nesy/core/lowering.py ↔ web/packages/core/src/lowering.ts)
-     + Span-Consumption Verification + check_generated_plan
-FormalPlan  →  Exact BigInt Solvers  →  TolerantNumericBuilder re-verify  →  SAVEPOINT commit
-</code></pre>
+<p><img alt="nesy-web planning pipeline: span tagging, Tier-0 PEG or Tier-2 wllama, IntentPlan, deterministic lowering, exact solvers, re-verification and SAVEPOINT commit" src="diagrams/web-pipeline.svg" /></p>
 <p>Shared machine-readable artifacts live in <code>domains_spec/</code>:</p>
 <ul>
 <li><code>domains_spec/unit_manifest.v1.json</code> (exported by <code>scripts/export_unit_manifest.py</code> from Python <code>nesy.solvers.units.get_fraction_ureg()</code> and bundled into <code>web/packages/core/src/unit_manifest.v1.json</code>) — exact rational factors including <code>pi = 3141592653589793/10^15</code> and <code>psi = 8896443230521/1290320000</code>, offset-unit rejections, unit-polymorphic literals, and integer denominator clearing.</li>
@@ -56,6 +45,8 @@ FormalPlan  →  Exact BigInt Solvers  →  TolerantNumericBuilder re-verify  �
 </ul>
 <hr />
 <h2 id="2-workspace-package-map-web">2. Workspace Package Map (<code>web/</code>)</h2>
+<p>At run time the page spawns one worker, <code>SYM_W</code> (<code>web/packages/app/src/sym_worker.ts</code>), which owns the SQLite connection, tab leadership, the turn queue and the four domain orchestrators. The wllama client stays on the page, and <code>SYM_W</code> asks it for decodes over a strict-JSON RPC.</p>
+<p><img alt="nesy-web runtime: page, SYM_W worker, OPFS storage and other tabs" src="diagrams/web-runtime.svg" /></p>
 <div class="tbl-wrap"><table>
 <thead>
 <tr>
@@ -109,6 +100,8 @@ FormalPlan  →  Exact BigInt Solvers  →  TolerantNumericBuilder re-verify  �
 </table></div>
 <hr />
 <h2 id="3-runtime-capability-tiers">3. Runtime Capability Tiers</h2>
+<p><code>classifyTier</code> in <code>web/packages/neural/src/capabilities.ts</code> picks the tier from two probes: cross-origin isolation with <code>SharedArrayBuffer</code>, and OPFS availability.</p>
+<p><img alt="Capability tier decision: isolation and OPFS select tiers A to D" src="diagrams/web-tiers.svg" /></p>
 <div class="tbl-wrap"><table>
 <thead>
 <tr>
@@ -122,16 +115,16 @@ FormalPlan  →  Exact BigInt Solvers  →  TolerantNumericBuilder re-verify  �
 <tbody>
 <tr>
 <td><strong>A</strong></td>
-<td><code>crossOriginIsolated === true</code> (<code>COOP</code>/<code>COEP</code>) + OPFS + 2 GB shared memory probe</td>
+<td><code>crossOriginIsolated === true</code> (<code>COOP</code>/<code>COEP</code>) + <code>SharedArrayBuffer</code> + OPFS</td>
 <td style="text-align: center;">Up to <code>6</code> (<code>MT</code>)</td>
 <td><code>opfs-sahpool</code></td>
-<td style="text-align: center;">Lazy-allowed (0 fetches on built-in domains)</td>
+<td style="text-align: center;">Lazy-allowed when the 2 GB shared-memory probe passes (0 fetches on built-in domains)</td>
 </tr>
 <tr>
 <td><strong>B</strong></td>
-<td><code>crossOriginIsolated === true</code>, constrained memory / mobile profile</td>
-<td style="text-align: center;"><code>1–4</code></td>
-<td><code>opfs-sahpool</code></td>
+<td><code>crossOriginIsolated === true</code> + <code>SharedArrayBuffer</code>, OPFS blocked</td>
+<td style="text-align: center;">Up to <code>6</code> (<code>MT</code>)</td>
+<td><code>:memory:</code></td>
 <td style="text-align: center;">Fail-closed (<code>SolveStatus.ERROR</code>)</td>
 </tr>
 <tr>

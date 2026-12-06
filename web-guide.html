@@ -45,21 +45,21 @@
 <li><code>e2e</code> — Vitest parity/security/fuzzer suites &amp; Playwright browser E2E tests (Gates 3, 4, 5)</li>
 </ul>
 <h2 id="running-locally-in-your-browser">Running Locally in Your Browser</h2>
-<pre><code class="language-bash"># Install dependencies (once) and build production assets
-pnpm --dir web install
-pnpm --dir web build
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-c"># Install dependencies (once) and build production assets</span>
+<span class="tok-cmd">pnpm</span> --dir web install
+<span class="tok-cmd">pnpm</span> --dir web build
 
-# Tier A (recommended): COOP/COEP isolated multi-thread WASM SIMD (up to 6 threads)
-pnpm --dir web --filter @nesy/app preview --port 4181
-# Open http://127.0.0.1:4181
+<span class="tok-c"># Tier A (recommended): COOP/COEP isolated multi-thread WASM SIMD (up to 6 threads)</span>
+<span class="tok-cmd">pnpm</span> --dir web --filter @nesy/app preview --port 4181
+<span class="tok-c"># Open http://127.0.0.1:4181</span>
 
-# Tier C (header-free): single-thread WASM SIMD without COOP/COEP (opfs-sahpool still active)
-NESY_ISOLATED=0 pnpm --dir web --filter @nesy/app preview --port 4182
-# Open http://127.0.0.1:4182
+<span class="tok-c"># Tier C (header-free): single-thread WASM SIMD without COOP/COEP (opfs-sahpool still active)</span>
+<span class="tok-env">NESY_ISOLATED=0 </span><span class="tok-cmd">pnpm</span> --dir web --filter @nesy/app preview --port 4182
+<span class="tok-c"># Open http://127.0.0.1:4182</span>
 
-# Development server with HMR (default port 5173, COOP/COEP enabled unless NESY_ISOLATED=0)
-pnpm --dir web dev
-</code></pre>
+<span class="tok-c"># Development server with HMR (default port 5173, COOP/COEP enabled unless NESY_ISOLATED=0)</span>
+<span class="tok-cmd">pnpm</span> --dir web dev
+</code></pre></div>
 <p>Any <code>.gguf</code> files placed in <code>web/models/</code> (gitignored) are auto-discovered via <code>/models/manifest.json</code> with distilled <code>nesy-*</code> models sorted first (e.g. <code>nesy-smollm2-135m-q4_k_m.gguf</code>). Without a model loaded, the app runs deterministically via Tier-0 full-span PEG parsing.</p>
 <h3 id="url-query-parameters">URL Query Parameters</h3>
 <ul>
@@ -69,13 +69,13 @@ pnpm --dir web dev
 <li><code>?clear=1</code> — wipe session state on load</li>
 </ul>
 <h2 id="scripts">Scripts</h2>
-<pre><code class="language-bash">pnpm --dir web lint           # ESLint across packages, bench-phase0, and e2e
-pnpm --dir web typecheck      # tsc --noEmit (strict, noUncheckedIndexedAccess)
-pnpm --dir web build          # Typecheck all packages + Vite production build
-pnpm --dir web test           # Vitest (35 tests: security scan, 521 parity vectors, 260 AST fuzz cases)
-pnpm --dir web test:e2e       # Playwright (Chromium Tier A/C + WebKit; includes live-GGUF Gate 5)
-pnpm --dir web bench:phase0   # Reproduce docs/phase0-benchmark-report.md
-</code></pre>
+<div class="code-block"><div class="code-head"><span>shell</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-bash"><span class="tok-cmd">pnpm</span> --dir web lint           <span class="tok-c"># ESLint across packages, bench-phase0, and e2e</span>
+<span class="tok-cmd">pnpm</span> --dir web typecheck      <span class="tok-c"># tsc --noEmit (strict, noUncheckedIndexedAccess)</span>
+<span class="tok-cmd">pnpm</span> --dir web build          <span class="tok-c"># Typecheck all packages + Vite production build</span>
+<span class="tok-cmd">pnpm</span> --dir web test           <span class="tok-c"># Vitest (35 tests: security scan, 521 parity vectors, 260 AST fuzz cases)</span>
+<span class="tok-cmd">pnpm</span> --dir web test:e2e       <span class="tok-c"># Playwright (Chromium Tier A/C + WebKit; includes live-GGUF Gate 5)</span>
+<span class="tok-cmd">pnpm</span> --dir web bench:phase0   <span class="tok-c"># Reproduce docs/phase0-benchmark-report.md</span>
+</code></pre></div>
 <h2 id="notes">Notes</h2>
 <ul>
 <li><strong>Private / incognito browsing (Tier D):</strong> When OPFS is unavailable (e.g. Safari Private Window), SQLite falls back to <code>:memory:</code> and displays a durability banner; use <strong>Export <code>.nesy.json</code></strong> / <strong>Import</strong> to save and restore sessions.</li>

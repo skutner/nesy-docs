@@ -305,7 +305,7 @@
 </tbody>
 </table></div>
 <p>Proposed schema:</p>
-<pre><code class="language-ts">type Ref  = { e: string }             // existing entity or domain constant; enum plus &quot;other&quot;
+<div class="code-block"><div class="code-head"><span>ts</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-ts">type Ref  = { e: string }             // existing entity or domain constant; enum plus &quot;other&quot;
           | { s: number };            // entity created by an earlier step of this plan
 type Num  = { n: number };            // index of a pre-tagged number or quantity; value and unit live in the slot table
 type Rat  = { q: [string, string] };  // lexicon ratios only: &quot;half&quot; -&gt; [&quot;1&quot;, &quot;2&quot;]
@@ -329,7 +329,7 @@ interface IntentPlan {
   group?: [pred: string, ...members: Ref[]][];
   objective?: { sense: &quot;minimize&quot; | &quot;maximize&quot;; of: [Ref, string] } | null;
 }
-</code></pre>
+</code></pre></div>
 <p>Lowering rules to add:</p>
 <ul>
 <li><strong>One port map.</strong> An existing entity resolves to constants and a same-plan entity to expressions, updated after each mutating step.</li>

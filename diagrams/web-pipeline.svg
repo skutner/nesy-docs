@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="640" viewBox="0 0 900 640" role="img" aria-label="nesy-web planning: the utterance is span-tagged, Tier-0 PEG or Tier-2 wllama produce an IntentPlan, a deterministic lowerer turns it into a FormalPlan, exact BigInt solvers solve it, and the result is re-verified and committed in a SAVEPOINT. domains_spec manifests feed the parsers and the lowerer.">
+<title>nesy-web planning: the utterance is span-tagged, Tier-0 PEG or Tier-2 wllama produce an IntentPlan, a deterministic lowerer turns it into a FormalPlan, exact BigInt solvers solve it, and the result is re-verified and committed in a SAVEPOINT. domains_spec manifests feed the parsers and the lowerer.</title>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#eef5fb}
+.b{font-weight:600;font-size:15px}.s{fill:#a8bdd1}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.a{fill:#8fd3ff}.r{fill:#ff5c8a}.k{fill:#0a2540;font-weight:700;font-size:12.5px}.c{text-anchor:middle}.t{font-size:11.5px}
+.bx{fill:#0f2f52;stroke:#2b5179;stroke-width:1.3}.bxa{fill:#0f2f52;stroke:#8fd3ff;stroke-width:2}.bxr{fill:#0f2f52;stroke:#ff5c8a;stroke-width:2}
+.fr{fill:none;stroke:#3d6a99;stroke-width:1.3;stroke-dasharray:6 5}
+.e{stroke:#a8bdd1;stroke-width:1.6;fill:none}.ea{stroke:#8fd3ff;stroke-width:2.2;fill:none}.er{stroke:#ff5c8a;stroke-width:2.2;fill:none}.d{stroke-dasharray:6 5}
+.route{stroke:#8fd3ff;stroke-width:6;fill:none;stroke-linecap:round}.stn{fill:#0a2540;stroke:#eef5fb;stroke-width:3}
+</style>
+<defs><marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8bdd1"/></marker><marker id="ka" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker><marker id="kr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff5c8a"/></marker></defs>
+<rect width="900" height="640" rx="12" fill="#0a2540"/>
+<rect x="60" y="20" width="460" height="36" rx="18" fill="#0f2f52" stroke="#a8bdd1"/>
+<text class="b c" x="290" y="43">utterance</text>
+<path class="e" d="M290 56 V82" marker-end="url(#k)"/>
+<rect class="bx" x="60" y="84" width="460" height="58" rx="8"/>
+<text class="b" x="76" y="108">SpanPreTagger → SpanTable</text>
+<text class="s" x="76" y="130">exact lexemes for numbers, times, texts, refs; no raw floats</text>
+<text class="m" x="560" y="106">intent_schemas.py ↔ intent_schema.ts</text>
+<text class="s" x="560" y="126">same tagging in Python and TypeScript</text>
+<path class="e" d="M170 142 V170" marker-end="url(#k)"/>
+<path class="e" d="M410 142 V170" marker-end="url(#k)"/>
+<rect class="bx" x="60" y="172" width="220" height="76" rx="8"/>
+<text class="b" x="76" y="196">Tier-0 PEG</text>
+<text class="s" x="76" y="218">full-span parse, or the</text>
+<text class="s" x="76" y="238">protected skeleton cache</text>
+<rect class="bx" x="300" y="172" width="220" height="76" rx="8"/>
+<text class="b" x="316" y="196">Tier-2 wllama</text>
+<text class="s" x="316" y="218">GGUF model decoding under</text>
+<text class="s" x="316" y="238">a per-turn dynamic GBNF</text>
+<path class="e" d="M170 248 V274" marker-end="url(#k)"/>
+<path class="e" d="M410 248 V274" marker-end="url(#k)"/>
+<rect class="bx" x="60" y="276" width="460" height="58" rx="8"/>
+<text class="b" x="76" y="300">IntentPlan</text>
+<text class="s" x="76" y="322">commit or abstain; @e aliases, same-turn refs, AffineExpr</text>
+<path class="e" d="M290 334 V362" marker-end="url(#k)"/>
+<rect class="bxa" x="60" y="364" width="460" height="72" rx="8"/>
+<text class="b" x="76" y="388">Deterministic lowerer → FormalPlan</text>
+<text class="s" x="76" y="410">span-consumption check + check_generated_plan</text>
+<text class="s" x="76" y="428">every number comes from a span, never from the model</text>
+<path class="e" d="M290 436 V466" marker-end="url(#k)"/>
+<rect class="bx" x="60" y="468" width="460" height="58" rx="8"/>
+<text class="b" x="76" y="492">Exact BigInt solvers</text>
+<text class="s" x="76" y="514">simplex, integer B&amp;B, Sturm roots; inclusion-minimal cores</text>
+<path class="e" d="M290 526 V554" marker-end="url(#k)"/>
+<rect class="bxa" x="60" y="556" width="460" height="58" rx="8"/>
+<text class="b a" x="76" y="580">Re-verify, then SAVEPOINT commit</text>
+<text class="s" x="76" y="602">TolerantNumericBuilder, 1e-12; same rule as Python</text>
+<rect class="fr" x="560" y="172" width="320" height="160" rx="10"/>
+<text class="m b" x="576" y="198">domains_spec/</text>
+<text class="m" x="576" y="222">unit_manifest.v1.json</text>
+<text class="m" x="576" y="242">{drawing, scheduling, engineering,</text>
+<text class="m" x="576" y="262">shelf}.spec.json</text>
+<text class="s" x="576" y="290">exact unit factors, constants, operations,</text>
+<text class="s" x="576" y="310">synonyms; shared by Python and TS</text>
+<path class="e d" d="M560 210 H522" marker-end="url(#k)"/>
+<path class="e d" d="M720 332 V420 H522" marker-end="url(#k)"/>
+<text class="m" x="560" y="388">lowering.py ↔ lowering.ts</text>
+</svg>

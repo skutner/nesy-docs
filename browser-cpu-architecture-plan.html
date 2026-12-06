@@ -264,7 +264,7 @@
 * <strong><code>RefSpan</code> (<code>r: idx</code>):</strong> Verbatim deictic/anaphoric/ordinal phrases (<code>"it"</code>, <code>"its"</code>, <code>"that meeting"</code>, <code>"the first rectangle"</code>, <code>"the blue circle"</code>).</p>
 <p>Because the model points to <code>SpanTable</code> indices (<code>{"n": 0}</code>) rather than re-typing digits or strings, <strong>digit transcription typos, <code>float64</code> JSON rounding, and ungrounded <code>coreference_map</code> keys are structurally eliminated</strong>.</p>
 <h3 id="42-complete-intentplan-schema-packagescoresrcintent_schemats">4.2 Complete <code>IntentPlan</code> Schema (<code>packages/core/src/intent_schema.ts</code>)</h3>
-<pre><code class="language-ts">// Scoped references: existing WorldState entity, domain constant, or earlier step in THIS plan
+<div class="code-block"><div class="code-head"><span>ts</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-ts">// Scoped references: existing WorldState entity, domain constant, or earlier step in THIS plan
 export type EntityRef =
   | { e: string }                           // Existing entity_id in WorldState
   | { c: string }                           // Read-only domain constant (e.g., &quot;canvas&quot;, &quot;day&quot;)
@@ -331,7 +331,7 @@ export type IntentPlan =
       reason: &quot;negated_or_unsupported&quot; | &quot;missing_required_input&quot; | &quot;unknown_operation&quot; | &quot;unresolved_reference&quot;;
       detail?: string;
     };
-</code></pre>
+</code></pre></div>
 <h3 id="43-deterministic-lowering-compiler-shared-domain-manifests">4.3 Deterministic Lowering Compiler &amp; Shared Domain Manifests</h3>
 <p>To avoid maintaining duplicate domain logic across Python and TypeScript, declarative domain metadata lives in <strong>shared JSON manifests (<code>domains/&lt;name&gt;/domain_spec.json</code>)</strong> loaded by both Python <code>src/nesy/</code> and TypeScript <code>web/packages/domains/</code>:</p>
 <ol>
@@ -522,7 +522,7 @@ export type IntentPlan =
 </ol>
 <hr />
 <h2 id="10-monorepo-structure">10. Monorepo Structure</h2>
-<pre><code class="language-text">research/
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">research/
 ├── domains_spec/                     # Shared declarative JSON manifests (ports, relations, param modes)
 │   ├── drawing.spec.json
 │   ├── scheduling.spec.json
@@ -547,7 +547,7 @@ export type IntentPlan =
     │   ├── domains/                  # TS runtime handlers + preconditions bound to ../../domains_spec/*.json
     │   └── app/                      # Browser UI: Canvas/Schedule/Sizing + Constraint Inspector + Capability/Durability HUD
     └── e2e/                          # Vitest differential oracle suite + Playwright isolated/non-isolated/multi-tab tests
-</code></pre>
+</code></pre></div>
 <hr />
 <h2 id="11-reconciled-performance-memory-budgets-subject-to-phase-0">11. Reconciled Performance &amp; Memory Budgets (Subject to Phase 0)</h2>
 <p>Arithmetic below is reconciled directly against <code>150–350 tok/s</code> laptop WASM SIMD prefill (<code>45–110 tok/s</code> mobile/1T) and <code>25–50 tok/s</code> laptop decode (<code>10–22 tok/s</code> mobile/1T), assuming ~80 dynamic prompt delta tokens (with system/ops restored from OPFS KV slot) and ~25–35 <code>IntentPlan</code> output tokens:</p>

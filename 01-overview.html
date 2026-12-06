@@ -63,54 +63,7 @@
 <p><code>SYSTEM_RULES</code> in <code>src/nesy/llm/prompting.py</code> states the first rule to the model directly:
 never compute coordinates, sums, schedules, unit conversions or any arithmetic.</p>
 <h2 id="component-map">Component map</h2>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
-  subgraph IF[Interfaces]
-    CLI[&quot;cli.py&lt;br/&gt;Typer: demo, repl, run, tools, bench, mcp&quot;]
-    MCP[&quot;mcp_server.py&lt;br/&gt;JSON-RPC 2.0 on stdio&quot;]
-    DEMO[&quot;demo.py&lt;br/&gt;5 sections, 22 checks&quot;]
-  end
-  ENG[&quot;engine.py&lt;br/&gt;create_orchestrator · create_backend&quot;]
-  CFG[&quot;config.py&lt;br/&gt;EngineConfig.from_env&quot;]
-  ORCH[&quot;loop/orchestrator.py&lt;br/&gt;Orchestrator.run_turn / execute_plan&quot;]
-  subgraph NEURAL[Neural layer]
-    LLM[&quot;llm/&lt;br/&gt;MLXOutlinesBackend · OpenAICompatibleBackend · DeterministicMockBackend&quot;]
-    PR[&quot;llm/prompting.py&lt;br/&gt;system rules · user prompt · closed plan schema&quot;]
-  end
-  subgraph VERIFY[Verification]
-    SCH[&quot;core/schemas.py&lt;br/&gt;FormalPlan · SolverResult · feedback&quot;]
-    AST[&quot;core/ast_sandbox.py&lt;br/&gt;whitelist · macros · exact folding · ExprBuilder&quot;]
-    UNITS[&quot;solvers/units.py&lt;br/&gt;Pint normalization&quot;]
-    HUB[&quot;solvers/hub.py&lt;br/&gt;SolverHub: dispatch + re-verify&quot;]
-    BR[&quot;kiwi · z3 · ortools · sympy_pint · direct&quot;]
-    EQ[&quot;loop/equivalence.py&lt;br/&gt;EquivalenceChecker&quot;]
-  end
-  subgraph STATE[One SQLite connection]
-    WS[&quot;state/world_state.py&lt;br/&gt;entities · turns · commands · savepoints&quot;]
-    SM[&quot;state/skill_memory.py&lt;br/&gt;FTS5 tools + verified skills&quot;]
-  end
-  subgraph DOM[Domain plugins]
-    REG[&quot;registry/&lt;br/&gt;DomainPlugin · @deterministic_op · entry points&quot;]
-    D1[drawing]
-    D2[scheduling]
-    D3[engineering]
-  end
-  CLI --&gt; ENG
-  MCP --&gt; ENG
-  DEMO --&gt; ENG
-  CFG --&gt; ENG
-  ENG --&gt;|builds| ORCH
-  ORCH --&gt;|GenerationRequest| LLM
-  PR --&gt; LLM
-  ORCH --&gt;|validate| SCH
-  ORCH --&gt;|prepare| AST
-  AST --&gt; UNITS
-  ORCH --&gt;|solve| HUB
-  HUB --&gt; BR
-  ORCH --&gt;|second sample| EQ
-  ORCH --&gt;|checkpoint / commit / rollback| WS
-  ORCH --&gt;|top-k tools, examples, record_skill| SM
-  ORCH --&gt;|axioms, preconditions, execute| REG
-  REG --- D1 &amp; D2 &amp; D3</pre></div>
+<p><img alt="Component map: interfaces call the Orchestrator, which drives the LLM backends, verification core, SolverHub and EquivalenceChecker, and writes state only through one SQLite connection" src="diagrams/component-map.svg" /></p>
 <p>Dependencies point one way (module-level imports, checked with <code>grep</code> on 2026-12-06):</p>
 <div class="tbl-wrap"><table>
 <thead>
@@ -371,14 +324,6 @@ never compute coordinates, sums, schedules, unit conversions or any arithmetic.<
   <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#design-principle-the-model-formalizes-the-solvers-decide">Design principle: the model formalizes, the solvers decide</a></li><li class="lvl-2"><a href="#component-map">Component map</a></li><li class="lvl-2"><a href="#module-inventory">Module inventory</a></li><li class="lvl-2"><a href="#invariants-the-code-enforces">Invariants the code enforces</a></li></ul></aside>
 </div>
 <script src="site.js"></script>
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const cur = document.documentElement.dataset.theme;
-  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
-  mermaid.initialize({
-    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
-  });
-</script>
 
 </body>
 </html>

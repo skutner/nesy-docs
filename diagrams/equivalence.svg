@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="552" viewBox="0 0 900 552" role="img" aria-label="Equivalence decision: compare structure; a concrete difference blocks. Otherwise rebuild both plans in private Z3 namespaces and ask whether any argument can differ: unsat commits, sat yields a witness question, unknown falls back to a concrete comparison.">
+<title>Equivalence decision: compare structure; a concrete difference blocks. Otherwise rebuild both plans in private Z3 namespaces and ask whether any argument can differ: unsat commits, sat yields a witness question, unknown falls back to a concrete comparison.</title>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#eef5fb}
+.b{font-weight:600;font-size:15px}.s{fill:#a8bdd1}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.a{fill:#8fd3ff}.r{fill:#ff5c8a}.k{fill:#0a2540;font-weight:700;font-size:12.5px}.c{text-anchor:middle}.t{font-size:11.5px}
+.bx{fill:#0f2f52;stroke:#2b5179;stroke-width:1.3}.bxa{fill:#0f2f52;stroke:#8fd3ff;stroke-width:2}.bxr{fill:#0f2f52;stroke:#ff5c8a;stroke-width:2}
+.fr{fill:none;stroke:#3d6a99;stroke-width:1.3;stroke-dasharray:6 5}
+.e{stroke:#a8bdd1;stroke-width:1.6;fill:none}.ea{stroke:#8fd3ff;stroke-width:2.2;fill:none}.er{stroke:#ff5c8a;stroke-width:2.2;fill:none}.d{stroke-dasharray:6 5}
+.route{stroke:#8fd3ff;stroke-width:6;fill:none;stroke-linecap:round}.stn{fill:#0a2540;stroke:#eef5fb;stroke-width:3}
+</style>
+<defs><marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8bdd1"/></marker><marker id="ka" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker><marker id="kr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff5c8a"/></marker></defs>
+<rect width="900" height="552" rx="12" fill="#0a2540"/>
+<rect class="bx" x="250" y="20" width="380" height="54" rx="8"/>
+<text class="b c" x="440" y="43">Plans A and B</text>
+<text class="s c" x="440" y="63">both verified; B sampled at temperature 0.4</text>
+<path class="e" d="M440 74 V106" marker-end="url(#k)"/>
+<rect class="bx" x="250" y="108" width="380" height="60" rx="8"/>
+<text class="m b c" x="440" y="132">_structure</text>
+<text class="s c" x="440" y="154">op count, op names, entity ids, literal args</text>
+<path class="er" d="M630 138 H688" marker-end="url(#kr)"/>
+<text class="s c" x="659" y="128">differs</text>
+<rect class="bxr" x="690" y="108" width="190" height="60" rx="8"/>
+<text class="m b r c" x="785" y="132">structural</text>
+<text class="s c" x="785" y="154">blocks: ask the user</text>
+<path class="e" d="M440 168 V206" marker-end="url(#k)"/>
+<text class="s" x="452" y="192">same shape</text>
+<rect class="bx" x="250" y="208" width="380" height="60" rx="8"/>
+<text class="m b c" x="440" y="232">_effective + pins</text>
+<text class="s c" x="440" y="254">each plan rebuilt in A__ / B__ Z3 namespaces</text>
+<path class="e" d="M440 268 V306" marker-end="url(#k)"/>
+<rect class="bx" x="250" y="308" width="380" height="60" rx="8"/>
+<text class="b c" x="440" y="332">Z3 query</text>
+<text class="m s c" x="440" y="354">E_A ∧ E_B ∧ ⋁(argA ≠ argB)</text>
+<path class="e" d="M440 368 V400 M155 400 H745"/>
+<path class="ea" d="M155 400 V448" marker-end="url(#ka)"/>
+<text class="s" x="165" y="428">unsat</text>
+<rect class="bxa" x="30" y="450" width="250" height="84" rx="8"/>
+<text class="m b a c" x="155" y="476">z3-proof / z3-pinned</text>
+<text class="s c" x="155" y="498">equivalent:</text>
+<text class="s c" x="155" y="518">first plan commits</text>
+<path class="er" d="M450 400 V448" marker-end="url(#kr)"/>
+<text class="s" x="460" y="428">sat</text>
+<rect class="bxr" x="325" y="450" width="250" height="84" rx="8"/>
+<text class="m b r c" x="450" y="476">z3-witness</text>
+<text class="s c" x="450" y="498">blocks: the model</text>
+<text class="s c" x="450" y="518">becomes the question</text>
+<path class="er" d="M745 400 V448" marker-end="url(#kr)"/>
+<text class="s" x="755" y="428">unknown / error</text>
+<rect class="bxr" x="620" y="450" width="250" height="84" rx="8"/>
+<text class="m b r c" x="745" y="476">concrete</text>
+<text class="s c" x="745" y="498">compare computed args,</text>
+<text class="s c" x="745" y="518">blocks if they differ</text>
+</svg>

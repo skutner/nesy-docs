@@ -40,15 +40,7 @@ Z3 whether the two can produce different operation arguments.</p>
 (10,000 by default) and calls it from <code>Orchestrator._ambiguity</code> (see
 <a href="02-turn-lifecycle.html#ambiguity-checking-optional">02</a> for when).</p>
 <h2 id="the-decision">The decision</h2>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
-  IN[&quot;check(A, B, existing_entities)&quot;] --&gt; ST[&quot;_structure: op count, op names,&lt;br/&gt;entity ids, concrete argument leaves&quot;]
-  ST --&gt;|concrete difference| SR[&quot;structural · not equivalent · blocking&quot;]
-  ST --&gt;|only symbolic leaves differ| EF[&quot;_effective(A, &#x27;A__&#x27;) and _effective(B, &#x27;B__&#x27;)&lt;br/&gt;private Z3 namespaces&quot;]
-  EF --&gt; PIN[&quot;pin free variables to the solver&#x27;s choice&quot;]
-  PIN --&gt; Q[&quot;Z3: E_A ∧ E_B ∧ ⋁ (argA ≠ argB)&quot;]
-  Q --&gt;|unsat| EQ[&quot;equivalent&lt;br/&gt;z3-proof, or z3-pinned if anything was pinned&quot;]
-  Q --&gt;|sat| W[&quot;z3-witness · not equivalent · blocking&lt;br/&gt;model values → clarification question&quot;]
-  Q --&gt;|unknown, Z3/compile/arith error| CO[&quot;concrete: compare computed args&lt;br/&gt;blocking if they differ&quot;]</pre></div>
+<p><img alt="Equivalence decision from structural comparison to the Z3 query and its three outcomes" src="diagrams/equivalence.svg" /></p>
 <h3 id="1-structural-comparison-_structure">1. Structural comparison (<code>_structure</code>)</h3>
 <p>Operations are compared position by position: count, <code>op_name</code>, entity id, and every
 flattened argument leaf. New entity ids are alpha-renamed consistently between the two plans
@@ -130,14 +122,14 @@ each side). Z3 then checks <code>spec_A ∧ spec_B ∧ Or(disjuncts)</code>:</p>
 A and B. <code>_report</code> turns the plans&rsquo; differing constraints into readable interpretations and
 asks the user to choose (at most six differences are listed).</p>
 <p>Observed with <code>check_ambiguity</code> on, after the first two canonical drawing turns:</p>
-<pre><code class="language-text">utterance: draw a small circle next to it
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">utterance: draw a small circle next to it
 status:    ambiguous   method: z3-witness   check_ms: ≈ 7
 question:  Your request 'draw a small circle next to it' is ambiguous. Interpretation A: on
            the right of circle_1. Interpretation B: on the left of circle_1. They produce
            different results (circle_2.cx: 252 vs 100). Which one did you mean?
 witness:   A: circle_2#0.cx = 252, cy = 40, r = 20
            B: circle_2#0.cx = 100, cy = 40, r = 20
-</code></pre>
+</code></pre></div>
 <p>The next utterance in the same session, &ldquo;draw an ellipse above it&rdquo;, committed with
 <code>method="z3-proof"</code>: both samples formalized &ldquo;above&rdquo; the same way.</p>
 <h2 id="ambiguityreport-coreschemaspy"><code>AmbiguityReport</code> (<code>core/schemas.py</code>)</h2>
@@ -166,14 +158,6 @@ entity_id, arg, value_a, value_b</code>), <code>witness</code>, <code>interpreta
   <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#the-decision">The decision</a></li><li class="lvl-3"><a href="#1-structural-comparison-_structure">1. Structural comparison (_structure)</a></li><li class="lvl-3"><a href="#2-effective-specifications-_effective">2. Effective specifications (_effective)</a></li><li class="lvl-3"><a href="#3-pinning">3. Pinning</a></li><li class="lvl-3"><a href="#4-the-query">4. The query</a></li><li class="lvl-2"><a href="#from-witness-to-question">From witness to question</a></li><li class="lvl-2"><a href="#ambiguityreport-coreschemaspy">AmbiguityReport (core/schemas.py)</a></li><li class="lvl-2"><a href="#edge-cases-the-checker-handles">Edge cases the checker handles</a></li></ul></aside>
 </div>
 <script src="site.js"></script>
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const cur = document.documentElement.dataset.theme;
-  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
-  mermaid.initialize({
-    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
-  });
-</script>
 
 </body>
 </html>

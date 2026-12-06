@@ -67,34 +67,7 @@ the backend with <code>create_backend(cfg, plugin)</code> and attaches <code>Ski
 same SQLite connection. The <code>Orchestrator</code> constructor syncs the domain&rsquo;s tool specs into
 skill memory and builds an <code>EquivalenceChecker</code> with <code>solver_timeout_ms</code>.</p>
 <h2 id="the-loop-at-a-glance">The loop at a glance</h2>
-<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
-  autonumber
-  participant O as Orchestrator
-  participant M as SkillMemory / WorldState
-  participant L as LLM backend
-  participant V as Verify (schema, refs, AST, units)
-  participant H as SolverHub
-  participant D as DomainPlugin
-  loop attempt in range(max_retries + 1)
-    O-&gt;&gt;M: top_k_tools, search_skills, prompt_summary, constants
-    O-&gt;&gt;L: GenerationRequest (system + user prompt, closed plan schema)
-    L--&gt;&gt;O: raw text
-    O-&gt;&gt;V: extract JSON, FormalPlan.model_validate, _check_references
-    O-&gt;&gt;D: axioms / plan_axioms
-    O-&gt;&gt;V: hub.prepare → sandbox + unit normalization
-    O-&gt;&gt;H: hub.solve(problem, plan.solver)
-    H--&gt;&gt;O: SolverResult (re-verified) or UNSAT core
-    O-&gt;&gt;O: _bind: resolve $var refs, domain.validate_args
-    O-&gt;&gt;D: check_generated_plan (generated samples only)
-    alt any stage failed
-      O-&gt;&gt;O: VerificationFeedback → next attempt&#x27;s prompt
-    else verified
-      O-&gt;&gt;M: checkpoint (SAVEPOINT)
-      O-&gt;&gt;D: validate_args, preconditions, execute per op
-      O-&gt;&gt;M: upsert/delete entities, append_commands, record_turn, record_skill
-      O-&gt;&gt;M: commit (RELEASE) or rollback (ROLLBACK TO)
-    end
-  end</pre></div>
+<p><img alt="The route of one turn, with the repair loop back to Generate" src="diagrams/turn-route.svg" /></p>
 <h2 id="stage-by-stage">Stage by stage</h2>
 <p>Each attempt calls <code>_request</code> (context) and then <code>_generate_and_verify</code>. A failure at any
 stage raises an internal <code>_Failure</code> carrying a <code>VerificationFeedback</code> with one of the
@@ -178,14 +151,7 @@ escaping, so a bug in a handler or bridge cannot leave a half-applied turn.</p>
 checking is on). A precondition failure rolls the savepoint back and re-enters the repair
 loop like any other failure.</p>
 <h2 id="the-repair-loop">The repair loop</h2>
-<div class="mermaid-wrap"><pre class="mermaid">flowchart LR
-  A[attempt n] --&gt; G[Generate]
-  G --&gt; V{Verify + execute}
-  V --&gt;|ok| C[committed]
-  V --&gt;|BACKEND or INTERNAL| F[failed]
-  V --&gt;|SCHEMA, REFERENCE, AST, UNITS,&lt;br/&gt;SOLVER, UNSAT, PRECONDITION, EXECUTION| R[append feedback,&lt;br/&gt;keep raw plan]
-  R --&gt;|retries left| A
-  R --&gt;|out of attempts| F</pre></div>
+<p><img alt="Repair loop: pass commits, backend or internal errors and exhausted attempts fail, anything else retries with feedback" src="diagrams/repair-loop.svg" /></p>
 <ul>
 <li>Attempts run <code>for attempt in range(max_retries + 1)</code>. With the default <code>max_retries = 3</code>
   that is one first try plus three repairs: the demo&rsquo;s rejected offsite and $900k turns both
@@ -200,32 +166,20 @@ loop like any other failure.</p>
 <li><code>VerificationFeedback.render()</code> produces the text the model sees:</li>
 </ul>
 <p>Observed, unknown-variable fault injected on turn 2 of the drawing session (attempt 2 commits):</p>
-<pre><code class="language-text">[AST FAILURE] 1 expression(s) rejected by the AST sandbox
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">[AST FAILURE] 1 expression(s) rejected by the AST sandbox
   - constraint 'c_right_of': unknown name 'circle_1_radius' (declared variables: circle_1_cx, circle_1_cy, circle_1_r); did you mean 'circle_1_r', 'circle_1_cy', 'circle_1_cx'? at col 0 [Name]
     circle_1_radius - circle_1_r == rect_1.right + layout.gap
     ^^^^^^^^^^^^^^^
-</code></pre>
+</code></pre></div>
 <p>Observed, off-canvas constraint injected on turn 3 (attempt 2 commits):</p>
-<pre><code class="language-text">[UNSAT FAILURE] constraints are jointly unsatisfiable; minimal conflicting set: c_above, axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry — relax or correct one of the listed constraints
+<div class="code-block"><div class="code-head"><span>text</span><button class="code-copy" type="button" aria-label="Copy code to clipboard">Copy</button></div><pre><code class="language-text">[UNSAT FAILURE] constraints are jointly unsatisfiable; minimal conflicting set: c_above, axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry — relax or correct one of the listed constraints
   Minimal conflicting constraint set (unsat core):
     * c_above [plan]: ellipse_1_cy - ellipse_1_ry == circle_1.top + 600  # above circle_1
     * axiom:ellipse_1:inside_top [axiom]: ellipse_1_cy + ellipse_1_ry &lt;= canvas.top  # ellipse_1 must stay on the 800x600 canvas
     * axiom:ellipse_1:min_ry [axiom]: ellipse_1_ry &gt;= 1  # ellipse_1 needs a positive size
-</code></pre>
+</code></pre></div>
 <h2 id="transactions">Transactions</h2>
-<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
-  participant O as Orchestrator._apply
-  participant S as WorldState (SQLite)
-  O-&gt;&gt;S: checkpoint() → SAVEPOINT nesy_sp_n
-  O-&gt;&gt;S: _execute: begin_turn, upserts, deletes, mentions
-  alt commit=True
-    O-&gt;&gt;S: _finalize: append_commands, record_turn, record_skill
-    O-&gt;&gt;S: commit(cp) → RELEASE nesy_sp_n
-  else commit=False (dry run)
-    O-&gt;&gt;S: rollback(cp) → ROLLBACK TO + RELEASE
-  else any exception
-    O-&gt;&gt;S: rollback(cp), restore entity ids, re-raise
-  end</pre></div>
+<p><img alt="Savepoint timeline: commit releases, dry runs and exceptions roll back" src="diagrams/savepoint.svg" /></p>
 <ul>
 <li>Verification (stages 3–9) runs before any savepoint and never touches state.</li>
 <li><code>SkillMemory</code> uses the same connection and nests its own <code>nesy_mem_n</code> savepoints, so a
@@ -281,14 +235,6 @@ how a turn was repaired.</p>
   <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#entry-points">Entry points</a></li><li class="lvl-2"><a href="#the-loop-at-a-glance">The loop at a glance</a></li><li class="lvl-2"><a href="#stage-by-stage">Stage by stage</a></li><li class="lvl-2"><a href="#the-repair-loop">The repair loop</a></li><li class="lvl-2"><a href="#transactions">Transactions</a></li><li class="lvl-2"><a href="#ambiguity-checking-optional">Ambiguity checking (optional)</a></li><li class="lvl-2"><a href="#execute_plan-differences">execute_plan differences</a></li><li class="lvl-2"><a href="#what-a-turn-returns">What a turn returns</a></li></ul></aside>
 </div>
 <script src="site.js"></script>
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-  const cur = document.documentElement.dataset.theme;
-  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
-  mermaid.initialize({
-    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
-  });
-</script>
 
 </body>
 </html>

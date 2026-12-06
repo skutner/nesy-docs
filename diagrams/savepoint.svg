@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="292" viewBox="0 0 900 292" role="img" aria-label="Savepoint timeline: checkpoint opens a SAVEPOINT; _execute and _finalize run inside it; commit releases it; a dry run or any exception rolls it back.">
+<title>Savepoint timeline: checkpoint opens a SAVEPOINT; _execute and _finalize run inside it; commit releases it; a dry run or any exception rolls it back.</title>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#eef5fb}
+.b{font-weight:600;font-size:15px}.s{fill:#a8bdd1}.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px}
+.a{fill:#8fd3ff}.r{fill:#ff5c8a}.k{fill:#0a2540;font-weight:700;font-size:12.5px}.c{text-anchor:middle}.t{font-size:11.5px}
+.bx{fill:#0f2f52;stroke:#2b5179;stroke-width:1.3}.bxa{fill:#0f2f52;stroke:#8fd3ff;stroke-width:2}.bxr{fill:#0f2f52;stroke:#ff5c8a;stroke-width:2}
+.fr{fill:none;stroke:#3d6a99;stroke-width:1.3;stroke-dasharray:6 5}
+.e{stroke:#a8bdd1;stroke-width:1.6;fill:none}.ea{stroke:#8fd3ff;stroke-width:2.2;fill:none}.er{stroke:#ff5c8a;stroke-width:2.2;fill:none}.d{stroke-dasharray:6 5}
+.route{stroke:#8fd3ff;stroke-width:6;fill:none;stroke-linecap:round}.stn{fill:#0a2540;stroke:#eef5fb;stroke-width:3}
+</style>
+<defs><marker id="k" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#a8bdd1"/></marker><marker id="ka" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8fd3ff"/></marker><marker id="kr" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ff5c8a"/></marker></defs>
+<rect width="900" height="292" rx="12" fill="#0a2540"/>
+<circle class="stn" cx="44" cy="140" r="8"/>
+<text class="m b" x="20" y="90">checkpoint()</text>
+<text class="m s" x="20" y="204">SAVEPOINT</text>
+<text class="m s" x="20" y="222">nesy_sp_n</text>
+<path class="e" d="M52 140 H98" marker-end="url(#k)"/>
+<rect class="bx" x="100" y="100" width="300" height="80" rx="8"/>
+<text class="m b" x="116" y="124">_execute</text>
+<text class="s" x="116" y="148">begin_turn, then per operation:</text>
+<text class="s" x="116" y="168">validate, preconditions, execute, upsert</text>
+<path class="e" d="M400 140 H438" marker-end="url(#k)"/>
+<rect class="bx" x="440" y="100" width="220" height="80" rx="8"/>
+<text class="m b" x="456" y="124">_finalize</text>
+<text class="s" x="456" y="148">append_commands, record_turn,</text>
+<text class="s" x="456" y="168">record_skill (same connection)</text>
+<path class="ea" d="M660 140 H740" marker-end="url(#ka)"/>
+<text class="s c" x="700" y="130">commit</text>
+<circle cx="750" cy="140" r="8" fill="#8fd3ff"/>
+<text class="m a" x="766" y="136">RELEASE</text>
+<text class="s" x="766" y="155">committed</text>
+<path class="e d" d="M400 112 C430 112 430 50 460 50 H740" marker-end="url(#k)"/>
+<text class="s c" x="590" y="40">commit=False: dry run, nothing kept</text>
+<circle class="stn" cx="750" cy="50" r="8"/>
+<text class="m" x="766" y="55">ROLLBACK TO</text>
+<path class="er" d="M550 180 V240"/>
+<path class="er" d="M250 180 V240 H740" marker-end="url(#kr)"/>
+<circle cx="750" cy="240" r="8" fill="#ff5c8a"/>
+<text class="m r" x="766" y="245">ROLLBACK TO</text>
+<text class="r" x="250" y="272">any exception: roll back, restore entity ids, re-raise as feedback</text>
+</svg>
