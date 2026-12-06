@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>nesy — General Neuro-Symbolic (LLM-Modulo + Autoformalization) Engine — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link active" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="nesy-general-neuro-symbolic-llm-modulo-autoformalization-engine">nesy — General Neuro-Symbolic (LLM-Modulo + Autoformalization) Engine</h1>
+<p><code>nesy</code> maps multi-turn natural-language instructions to <strong>deterministic, formally
+verified operations</strong> in any problem domain. A small or sparse local LLM does only what language
+models are good at: understanding intent and resolving references (&ldquo;on <em>its</em> right&rdquo;, &ldquo;right
+after <em>that meeting</em>&rdquo;) against an explicit world-state table. It emits a schema-constrained
+<code>FormalPlan</code>: symbolic variables, constraints and operation calls. Formal solvers compute
+every number and prove every constraint before anything touches the target program:
+Kiwi/Cassowary, Z3, OR-Tools CP-SAT, and SymPy with Pint units.</p>
+<pre><code class="language-text">utterance + WorldState table + top-k tools (FTS5/BM25) + verified examples
+   │
+   ▼  [Generate]  StructuredLLMBackend ── MLX+Outlines │ OpenAI-compatible │ deterministic mock
+FormalPlan JSON (Pydantic v2, closed per-domain JSON schema)
+   │
+   ▼  [Verify]    schema → tool/arg references → AST sandbox (+ Pint units) → SolverHub
+   │              (SAT bindings or minimal Z3 unsat core) → domain preconditions (dry run)
+   ├─► failure: SQLite SAVEPOINT rollback + precise feedback (AST column, unsat-core clauses)
+   │            → regenerate (max_retries = 3)
+   ▼  [Equivalence] optional 2nd sample; Z3 proves identical post-state or returns a witness
+   ▼  [Execute &amp; Commit] deterministic handlers → command tape, SVG/artifacts, recency stack,
+                         episodic skill memory (all inside one transaction)
+</code></pre>
+<h2 id="install">Install</h2>
+<pre><code class="language-bash">uv sync                 # core engine + dev tools (Python &gt;= 3.12)
+uv sync --extra mlx     # optional: native Apple-Silicon inference (mlx-lm + outlines)
+</code></pre>
+<h2 id="quickstart">Quickstart</h2>
+<pre><code class="language-bash">uv run nesy demo                       # all 3 domains + self-repair + ambiguity; writes demo_out/
+uv run nesy repl --domain drawing      # interactive multi-turn session
+uv run nesy run -d scheduling &quot;Alice is busy from 9:00 to 10:30&quot; \
+    &quot;schedule a 60 minute design review with Alice and Bob before noon&quot;
+uv run nesy tools --query &quot;draw an oval&quot; -k 3   # BM25 top-k tool retrieval
+uv run nesy bench -n 20                # latency percentiles
+uv run nesy mcp                        # Model Context Protocol server on stdio
+</code></pre>
+<p>Without a model configured, every command uses the offline <code>DeterministicMockBackend</code>. It is a
+small rule-based semantic parser, contributed by each domain, that emits symbolic plans the way
+an LLM would. Select a real model with <code>NESY_BACKEND=mlx</code> or <code>NESY_BACKEND=openai</code> (see below).</p>
+<h3 id="the-canonical-drawing-session">The canonical drawing session</h3>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>turn</th>
+<th>utterance</th>
+<th>coreference</th>
+<th>verified command (math origin bottom-left, 800×600)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>draw a rectangle of length 120 and width 80 in the bottom left corner</td>
+<td>–</td>
+<td><code>draw_rect rect_1 x=0 y=0 width=120 height=80</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>draw a circle on its right</td>
+<td>its → rect_1</td>
+<td><code>draw_circle circle_1 cx=176 cy=40 r=40</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>draw an ellipse above it</td>
+<td>it → circle_1</td>
+<td><code>draw_ellipse ellipse_1 cx=176 cy=126 rx=60 ry=30</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>draw a small square inside the first rectangle</td>
+<td>the first rectangle → rect_1</td>
+<td><code>draw_rect square_1 x=50 y=30 width=20 height=20</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Turn 2&rsquo;s plan (abbreviated) contains no coordinates computed by the model:</p>
+<pre><code class="language-json">{&quot;coreference_map&quot;: {&quot;its&quot;: &quot;rect_1&quot;}, &quot;solver&quot;: &quot;kiwi&quot;,
+ &quot;variables&quot;: [{&quot;name&quot;: &quot;circle_1_cx&quot;, &quot;sort&quot;: &quot;real&quot;}, {&quot;name&quot;: &quot;circle_1_cy&quot;, &quot;sort&quot;: &quot;real&quot;},
+               {&quot;name&quot;: &quot;circle_1_r&quot;, &quot;sort&quot;: &quot;real&quot;, &quot;default_hint&quot;: 40}],
+ &quot;constraints&quot;: [
+   {&quot;id&quot;: &quot;c_right_of&quot;, &quot;expr&quot;: &quot;circle_1_cx - circle_1_r == rect_1.right + layout.gap&quot;},
+   {&quot;id&quot;: &quot;c_align_y&quot;, &quot;expr&quot;: &quot;circle_1_cy == rect_1.cy&quot;, &quot;strength&quot;: &quot;strong&quot;}],
+ &quot;operations&quot;: [{&quot;op_name&quot;: &quot;draw_circle&quot;, &quot;entity_id&quot;: &quot;circle_1&quot;,
+                 &quot;args&quot;: {&quot;cx&quot;: &quot;$circle_1_cx&quot;, &quot;cy&quot;: &quot;$circle_1_cy&quot;, &quot;r&quot;: &quot;$circle_1_r&quot;}}]}
+</code></pre>
+<p>The drawing domain adds canvas-bound and positive-size axioms as tracked constraints. If a
+plan pushes a shape off the canvas, Kiwi raises <code>UnsatisfiableConstraint</code>, Z3 extracts the
+minimal core (for example <code>c_above, axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry</code>), and
+that core is fed back to the model for repair. <code>nesy demo</code> writes <code>demo_out/demo_drawing.svg</code>,
+where SVG y = 600 − math y, and the JSON command tape.</p>
+<h2 id="design">Design</h2>
+<p>See <a href="index.html">docs/README.md</a> for the full architecture guide, including <a href="08-browser-engine.html">docs/08-browser-engine.md</a>, <a href="phase0-benchmark-report.html">docs/phase0-benchmark-report.md</a>, and <a href="phase5-eval-report.html">docs/phase5-eval-report.md</a>.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Module</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Schemas</td>
+<td><code>core/schemas.py</code>, <code>core/intent_schemas.py</code></td>
+<td><code>FormalPlan</code>, <code>SymbolicVar</code>, <code>ConstraintSpec</code>, <code>OperationCall</code>, <code>SolverResult</code>, feedback, <code>AmbiguityReport</code>; Revision 2 <code>IntentPlan</code> + <code>SpanPreTagger</code> (<code>{n}</code>, <code>{t}</code>, <code>{x}</code>) + strict finite JSON parser</td>
+</tr>
+<tr>
+<td>Lowering</td>
+<td><code>core/lowering.py</code>, <code>domains_spec/*.spec.json</code></td>
+<td>Deterministic <code>IntentPlan → FormalPlan</code> compiler shared by Python and TypeScript, AST-level port splicing, sequential <code>plan_axioms</code>, and mandatory Span-Consumption Verification</td>
+</tr>
+<tr>
+<td>AST sandbox</td>
+<td><code>core/ast_sandbox.py</code></td>
+<td><code>ast.parse(mode="eval")</code>, node whitelist, numeric/bool type checking, <code>entity.attr</code> read-only constants, hygienic domain macros, capped constant folding in exact rational arithmetic (<code>0.1 + 0.2 == 0.3</code>, <code>1 / 3</code> stays exact), compilation to native solver objects via <code>ExprBuilder</code>s. <strong>No <code>eval</code>/<code>exec</code> anywhere</strong> (a test scans the source tree).</td>
+</tr>
+<tr>
+<td>Units</td>
+<td><code>solvers/units.py</code></td>
+<td>Pint dimensional homogeneity. Exact rational conversion factors (<code>1 min = 1/60 hr</code>) are inserted into the AST, so every solver works in declared units, and <code>$var.si</code> yields SI values. Literals adopt the unit of the term beside them: consistently-scaled products (<code>mm*mm</code>, <code>km/hr</code>) keep the user&rsquo;s units, while computed dimensionless ratios (<code>kW/W</code>, <code>kJ/(W*s)</code>, <code>percent**2</code>), scaled dimensionless factors (<code>percent*kW -&gt; kW</code>), and products overlapping on a base dimension (<code>m*cm</code>, <code>bar*m**2</code>) reduce cleanly so a literal&rsquo;s meaning never depends on operand order. Mixed-unit integer expressions choose an integer-preserving scale (and clear common denominators in comparisons) independent of operand order.</td>
+</tr>
+<tr>
+<td>Solver hub</td>
+<td><code>solvers/*.py</code></td>
+<td>Kiwi (linear layout, <code>required/strong/medium/weak</code> with lexicographic minimization of weighted violations per soft tier, atomic soft constraints, hints), Z3 (<code>assert_and_track</code>, minimized <code>unsat_core</code>, lexicographic <code>Optimize</code>), CP-SAT (reified boolean structure, native <code>NoOverlap</code>/<code>AllDifferent</code>, staged lexicographic optimization), SymPy (exact roots, unique-solution enforcement), direct binding. Every UNSAT is explained by a Z3 core, and every SAT answer is re-verified independently: exact values exactly, rounded reals within 1e-12 of their propagated error magnitude (published with 15 significant digits). Kiwi works in floating point and accepts rows within ~1e-8, so a Kiwi answer is accepted only if every required constraint and declared bound holds exactly or Z3 confirms a feasible exact solution within tolerance of the returned bindings (a contradiction becomes UNSAT with a Z3 core). CP-SAT clamps intermediate values to ±1e15 (and interval sizes to ≥ 0); a model narrowed this way reports <code>sat</code>, never <code>optimal</code>. Pure-Python SymPy solving uses structural degree limits and a timed interrupt on main and worker threads. Native extensions can delay that interrupt until Python regains control.</td>
+</tr>
+<tr>
+<td>World state</td>
+<td><code>state/world_state.py</code></td>
+<td>SQLite entities, derived constants, mention-recency stack, command tape and turn log. <code>checkpoint()</code>/<code>rollback()</code> use SAVEPOINTs.</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><code>state/skill_memory.py</code></td>
+<td>FTS5 BM25 top-k tool retrieval and verified <code>(intent → FormalPlan)</code> templates, using the same connection, so failed turns roll them back too.</td>
+</tr>
+<tr>
+<td>Registry</td>
+<td><code>registry/</code></td>
+<td><code>DomainPlugin</code>, <code>@deterministic_op</code> (typed signature → validated Pydantic model with <code>extra="forbid"</code>, <code>allow_inf_nan=False</code> → MCP <code>inputSchema</code>), entry-point discovery.</td>
+</tr>
+<tr>
+<td>Loop</td>
+<td><code>loop/orchestrator.py</code>, <code>loop/equivalence.py</code></td>
+<td>Generate → Verify → Repair, transactional commit, Z3 equivalence/ambiguity checking.</td>
+</tr>
+<tr>
+<td>Backends</td>
+<td><code>llm/</code></td>
+<td><code>MLXOutlinesBackend</code>, <code>OpenAICompatibleBackend</code>, <code>DeterministicMockBackend</code> (with fault injectors for repair tests).</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Strength semantics (all solvers):</strong> <code>required</code> constraints are hard. <code>strong</code> &gt; <code>medium</code> &gt;
+<code>weak</code> soft constraints rank above the objective, and <code>default_hint</code> values rank weakest.</p>
+<p><strong>Equivalence checking:</strong> each plan&rsquo;s effective specification is its hard constraints, the
+optimality of its objective, and the satisfied soft constraints and hints that stay exactly
+consistent, in a private Z3 namespace. The query <code>E_A ∧ E_B ∧ ⋁(argA ≠ argB)</code> decides the result:</p>
+<ul>
+<li>UNSAT: the plans are equivalent. The method is <code>z3-proof</code> if no variable needed pinning, or
+  <code>z3-pinned</code> if variables the solver chose freely were pinned to its deterministic choice.</li>
+<li>SAT: the model is a concrete witness (<code>z3-witness</code>), which becomes a clarification question,
+  for example &ldquo;draw a small circle next to it&rdquo; with right-of vs left-of.</li>
+<li>Z3 cannot decide: the concrete computed operations are compared (<code>concrete</code>), so an
+  undecidable case never silently commits a different reading.</li>
+</ul>
+<h2 id="reference-domains">Reference domains</h2>
+<ul>
+<li><strong>drawing</strong>: an 800×600 canvas with its origin at the bottom-left. Operations
+  <code>draw_rect/circle/ellipse/line</code>, <code>move_shape</code>, <code>set_color</code>, <code>delete_shape</code>. Shapes expose
+  <code>left/right/bottom/top/cx/cy/width/height</code>. Outputs a JSON command tape and an SVG.</li>
+<li><strong>scheduling</strong>: integer minutes with the <code>HM(h, m)</code> and <code>Hours(h)</code> macros. Operations
+  <code>block_window</code>, <code>create_event</code>, <code>move_event</code>, <code>cancel_event</code>. Per-block <code>NoOverlap</code> axioms mean
+  an unsat core names the exact conflicting meeting.</li>
+<li><strong>engineering</strong>: SymPy+Pint sizing (hydraulic cylinder 50 kN @ 3000 psi gives a 55.478 mm
+  bore; motor 2 kW @ 1500 rpm gives 12.732 N·m) and Z3 budget guardrails (VP sign-off above
+  $50k, $250k cap, remaining budget). Allocation amounts must be whole cents.
+  For recognized ideal-cylinder and motor sizing requests, the engine independently checks
+  the generated bore or torque against the stated inputs in SI units before committing.</li>
+</ul>
+<h2 id="adding-a-new-domain-in-50-lines">Adding a new domain in &lt; 50 lines</h2>
+<p>A domain contributes only deterministic code. The following complete plugin is imported and
+exercised by <code>tests/test_cli_mcp.py</code>. It places books on a 100 cm shelf with CP-SAT, and
+overlaps and overflow surface as unsat cores:</p>
+<!-- example:shelf-domain -->
+
+<pre><code class="language-python">from collections.abc import Mapping
+from typing import Any
+
+from nesy.core.schemas import BackendSolver, ConstraintSpec, OperationCall
+from nesy.llm.mock_backend import MockContext, MockRule
+from nesy.registry.domain import DomainPlugin, EntityUpdate, OpContext, OpOutcome, deterministic_op
+from nesy.state.world_state import WorldState
+
+
+class ShelfDomain(DomainPlugin):
+    name = &quot;shelf&quot;
+    description = &quot;place books on a 100 cm shelf without overlap&quot;
+    default_solver = BackendSolver.ORTOOLS
+
+    def constants(self, state: WorldState) -&gt; dict[str, dict[str, Any]]:
+        return {&quot;shelf&quot;: {&quot;length&quot;: 100}}
+
+    def derive(self, entity_type: str, attributes: Mapping[str, Any]) -&gt; dict[str, Any]:
+        return {&quot;start&quot;: attributes[&quot;pos&quot;], &quot;width&quot;: attributes[&quot;width&quot;]}
+
+    @deterministic_op(description=&quot;Place a book at pos (cm) with a width (cm)&quot;, creates=&quot;book&quot;)
+    def place_book(self, ctx: OpContext, pos: int, width: int) -&gt; OpOutcome:
+        attrs = {&quot;pos&quot;: pos, &quot;width&quot;: width}
+        eid = ctx.require_entity()
+        return OpOutcome(command={&quot;op&quot;: &quot;place_book&quot;, &quot;id&quot;: eid, **attrs},
+                         upserts=[EntityUpdate(entity_id=eid, entity_type=&quot;book&quot;, attributes=attrs)])
+
+    def axioms(self, op: OperationCall, arg_exprs: Mapping[str, str], state: WorldState) -&gt; list[ConstraintSpec]:
+        pos, width = arg_exprs[&quot;pos&quot;], arg_exprs[&quot;width&quot;]
+        out = [ConstraintSpec(id=&quot;axiom:on_shelf&quot;, expr=f&quot;0 &lt;= {pos} and {pos} + {width} &lt;= shelf.length&quot;)]
+        for b in state.entities(entity_type=&quot;book&quot;):
+            out.append(ConstraintSpec(id=f&quot;axiom:free:{b.entity_id}&quot;,
+                                      expr=f&quot;NoOverlap({pos}, {width}, {b.entity_id}.start, {b.entity_id}.width)&quot;))
+        return out
+
+    def mock_rules(self) -&gt; list[MockRule]:  # offline parser; a real LLM needs no rules
+        def build(ctx: MockContext) -&gt; dict[str, Any]:
+            op = {&quot;op_name&quot;: &quot;place_book&quot;, &quot;entity_id&quot;: ctx.new_id(&quot;book&quot;),
+                  &quot;args&quot;: {&quot;pos&quot;: &quot;$pos&quot;, &quot;width&quot;: int(ctx.group(&quot;w&quot;) or 0)}}
+            return {&quot;solver&quot;: &quot;ortools&quot;, &quot;variables&quot;: [{&quot;name&quot;: &quot;pos&quot;, &quot;sort&quot;: &quot;int&quot;}],
+                    &quot;objective&quot;: {&quot;sense&quot;: &quot;minimize&quot;, &quot;expr&quot;: &quot;pos&quot;}, &quot;operations&quot;: [op]}
+        return [MockRule(&quot;place&quot;, r&quot;put a (?P&lt;w&gt;\d+) cm book on the shelf&quot;, build)]
+</code></pre>
+<p>Use it with <code>create_orchestrator(ShelfDomain(), config=EngineConfig(backend="mock"))</code>, or
+register it under the <code>nesy.domains</code> entry point:</p>
+<pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
+shelf = &quot;my_package.shelf:ShelfDomain&quot;
+</code></pre>
+<h2 id="running-live-models-on-apple-silicon-mlx">Running live models on Apple Silicon (MLX)</h2>
+<pre><code class="language-bash">uv sync --extra mlx
+# Fast default (~4.5 GB download on first use):
+NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run nesy repl --domain drawing
+# Sparse MoE (~18 GB, ~3B active parameters/token; comfortable in 96 GB unified memory):
+NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-30B-A3B-4bit uv run nesy repl --domain drawing
+</code></pre>
+<p><code>MLXOutlinesBackend</code> imports <code>mlx_lm</code> and <code>outlines</code> lazily. It renders the chat template with
+Qwen3 thinking disabled, then compiles the closed per-domain <code>FormalPlan</code> schema into an Outlines
+JSON-schema logits processor. That schema makes <code>op_name</code> a union of <code>const</code> values and gives
+each operation its own argument object, so invented tools or argument names cannot be decoded.
+If Outlines is missing, the backend falls back to plain <code>mlx_lm.generate</code> and relies on the
+Verify → Repair loop.</p>
+<h3 id="openai-compatible-local-servers-vllm-mlx-lm-studio-ollama">OpenAI-compatible local servers (vllm-mlx, LM Studio, Ollama)</h3>
+<pre><code class="language-bash">NESY_BACKEND=openai NESY_BASE_URL=http://localhost:8000/v1 NESY_MODEL=&lt;served-model-id&gt; uv run nesy repl
+NESY_BACKEND=openai NESY_BASE_URL=http://localhost:1234/v1 NESY_MODEL=&lt;model&gt; uv run nesy repl   # LM Studio
+NESY_BACKEND=openai NESY_BASE_URL=http://localhost:11434/v1 NESY_MODEL=qwen3:8b uv run nesy repl # Ollama
+</code></pre>
+<p>Requests use <code>response_format = {"type": "json_schema", ...}</code>. <code>&lt;think&gt;</code> blocks and code
+fences are stripped before validation. <code>NESY_API_KEY</code> is sent as a bearer token when set.</p>
+<h3 id="live-end-to-end-tests">Live end-to-end tests</h3>
+<pre><code class="language-bash">NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run pytest -m live_llm -v
+</code></pre>
+<p>The default test run uses the deterministic backend. Select <code>-m live_llm</code> to run the
+real-model drawing, scheduling and engineering tests.</p>
+<h2 id="mcp-server">MCP server</h2>
+<p><code>nesy mcp</code> uses newline-delimited JSON-RPC 2.0 on stdio and supports protocol versions
+2025-06-18, 2025-03-26 and 2024-11-05. The March 2025 protocol also accepts JSON-RPC
+batches after initialization. The server exposes these tools.</p>
+<ul>
+<li><code>nesy_run_turn</code></li>
+<li><code>nesy_plan_schema</code> and <code>nesy_execute_plan</code>: the host model writes the <code>FormalPlan</code> and nesy
+  verifies it.</li>
+<li><code>nesy_world_state</code>, <code>nesy_artifacts</code> and <code>nesy_list_domains</code></li>
+<li>every domain operation as <code>&lt;domain&gt;.&lt;op&gt;</code></li>
+</ul>
+<p>The server validates arguments against each tool&rsquo;s advertised <code>inputSchema</code> (strict JSON types,
+no <code>bool</code>/string coercion for numeric fields) and writes only strict JSON (no <code>NaN</code>/<code>Infinity</code>).
+Non-mock sessions share one LLM backend so MLX weights are loaded once (offline mock rules are
+cached per domain). At most 32 sessions are kept: with a persistent <code>NESY_DB</code> file the least
+recently used session is evicted and closed (reloaded on reuse); in <code>:memory:</code> mode new sessions
+past the limit are rejected so committed state is never silently dropped.</p>
+<p>Persistent sessions can reopen under their original storage keys after an upgrade. If the
+old and new keys both contain history for the same session, the server reports a conflict
+and preserves both histories. Reading a cold session leaves the session cache untouched.
+The server initializes the configured LLM on the first generation request.</p>
+<p>Example client configuration:</p>
+<pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
+</code></pre>
+<h2 id="nesy-web-cpu-only-browser-engine"><code>nesy-web</code> — CPU-Only Browser Engine</h2>
+<p><code>web/</code> runs the full neuro-symbolic loop locally inside the browser with <strong>zero server calls and zero GPU requirement</strong>, sharing declarative manifests (<code>domains_spec/{drawing,scheduling,engineering,shelf}.spec.json</code> and <code>domains_spec/unit_manifest.v1.json</code>) and 521 differential golden parity fixtures (<code>tests/golden_parity/</code>) with the Python oracle.</p>
+<ul>
+<li><strong>Two-Tier IR &amp; Tier-0 Safety:</strong> <code>IntentPlan</code> (pre-tagged <code>SpanTable</code> indices, never raw JS floats) lowers deterministically into <code>FormalPlan</code>. Tier-0 executes only on 100%-consumed PEG parses or exact SHA-256 matches of protected canonical skeletons (preserving polarity, direction/time prepositions, ordinals, and role order); only verified Tier-2 commits write to <code>SkillMemory</code>.</li>
+<li><strong>Exact <code>BigInt</code> Solvers (zero float fallback in proofs):</strong> <code>DirectBridge</code>, <code>KiwiBridge</code> + uncapped <code>BigInt</code> Two-Phase Exact Rational Simplex (<code>ExactLinearVerifier</code> with Farkas inclusion-minimal <code>UNSAT</code> cores), <code>ExactDisjunctiveIntSolver</code> (uncapped <code>BigInt</code> branch-and-bound + certified <code>OPTIMAL</code> + minimal cores), <code>ExactPolynomialSolver</code> (pole guards, square-free GCD, Cauchy bounds, exact Sturm), optional <code>HiGHSBridge</code> (<code>sat</code>-only primal heuristic), and lazy Tier-A <code>Z3WasmBridge</code> (0 fetches on built-in domains).</li>
+<li><strong>Persistence &amp; Concurrency:</strong> <code>@sqlite.org/sqlite-wasm</code> (<code>opfs-sahpool</code> works both with and without <code>COOP</code>/<code>COEP</code>, with <code>:memory:</code> Tier-D fallback when OPFS is blocked), Web Locks + <code>BroadcastChannel</code> single-writer multi-tab failover, FIFO <code>TurnQueue</code> with <code>state_rev</code> optimistic concurrency, <code>SAVEPOINT</code> dry-runs, and 60 fps canvas dragging (<code>lifetime: "turn"</code> default; opt-in <code>"persistent"</code> edges lock shape dimensions).</li>
+<li><strong>CPU WASM Inference:</strong> <code>@wllama/wllama@4.0.0</code> with OPFS GGUF + KV slot cache, dynamic unpruned per-operation/per-formula GBNF (<code>&lt;= 12</code> tools never pruned), and additive full-suffix KV re-decode on <code>@e</code>/<code>@op</code> handles.</li>
+<li><strong>Distilled Student (<code>distillation/</code>):</strong> <code>SmolLM2-135M-Instruct</code> fine-tuned via 4-gate oracle verification (<code>8,000/8,000</code> passed, <code>4,168</code> unique skeletons) and quantized to <code>Q4_K_M</code> (<code>100.57 MiB</code>, <code>web/models/nesy-smollm2-135m-q4_k_m.gguf</code>, gitignored). Achieves <strong>0% false-SAT / 0% false-UNSAT / 0% partial commits / 0% wrong-intent commits</strong>, <strong>90.0%</strong> exact held-out accuracy on Tier A (<code>289.2 ms</code> p50, <code>595.0 ms</code> p95), and <strong>100.0%</strong> (<code>8/8</code>) on header-free Tier C (<code>1,048.6 ms</code> p50).</li>
+</ul>
+<pre><code class="language-bash">pnpm --dir web install
+pnpm --dir web build
+
+# Tier A — isolated multi-thread WASM SIMD (COOP/COEP enabled, default)
+pnpm --dir web --filter @nesy/app preview --port 4181
+
+# Tier C — header-free single-thread WASM SIMD (COOP/COEP disabled)
+NESY_ISOLATED=0 pnpm --dir web --filter @nesy/app preview --port 4182
+</code></pre>
+<p>For full package details, query parameters, and manual browser testing steps, see <a href="web-guide.html">web/README.md</a>, <a href="08-browser-engine.html">docs/08-browser-engine.md</a>, and <a href="distillation-guide.html">distillation/README.md</a>.</p>
+<h2 id="development">Development</h2>
+<pre><code class="language-bash"># Python oracle
+uv run pytest -v                 # 429 offline tests (+ 3 live_llm via -m live_llm)
+uv run ruff check .
+uv run pyright &amp;&amp; uv run pyright distillation/
+uv run nesy demo                 # exits non-zero if any verification check fails
+
+# Browser engine (web/)
+pnpm --dir web lint &amp;&amp; pnpm --dir web typecheck
+pnpm --dir web build
+pnpm --dir web test              # Vitest: security AST scan, 521 parity fixtures, 260 AST fuzz cases
+pnpm --dir web test:e2e          # Playwright: Gates 3, 4 &amp; live-GGUF Gate 5 (Chromium + WebKit)
+pnpm --dir web bench:phase0      # Phase 0 WASM SIMD &amp; opfs-sahpool benchmark suite
+</code></pre>
+<p>Python environment variables: <code>NESY_BACKEND</code> (<code>mock|openai|mlx</code>), <code>NESY_MODEL</code>, <code>NESY_BASE_URL</code>,
+<code>NESY_API_KEY</code>, <code>NESY_MAX_RETRIES</code>, <code>NESY_CHECK_AMBIGUITY</code>, <code>NESY_DB</code> (SQLite file for
+persistent state and skill memory). Browser server variable: <code>NESY_ISOLATED</code> (<code>1</code> default for
+<code>COOP</code>/<code>COEP</code> Tier A; <code>0</code> for header-free Tier C).</p>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="index.html"><small>← Previous</small><strong>Docs Home</strong></a>
+      <a class="next" href="01-overview.html"><small>Next →</small><strong>01 · Overview</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>README.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#install">Install</a></li><li class="lvl-2"><a href="#quickstart">Quickstart</a></li><li class="lvl-3"><a href="#the-canonical-drawing-session">The canonical drawing session</a></li><li class="lvl-2"><a href="#design">Design</a></li><li class="lvl-2"><a href="#reference-domains">Reference domains</a></li><li class="lvl-2"><a href="#adding-a-new-domain-in-50-lines">Adding a new domain in &lt; 50 lines</a></li><li class="lvl-2"><a href="#running-live-models-on-apple-silicon-mlx">Running live models on Apple Silicon (MLX)</a></li><li class="lvl-3"><a href="#openai-compatible-local-servers-vllm-mlx-lm-studio-ollama">OpenAI-compatible local servers (vllm-mlx, LM Studio, Ollama)</a></li><li class="lvl-3"><a href="#live-end-to-end-tests">Live end-to-end tests</a></li><li class="lvl-2"><a href="#mcp-server">MCP server</a></li><li class="lvl-2"><a href="#nesy-web-cpu-only-browser-engine">nesy-web — CPU-Only Browser Engine</a></li><li class="lvl-2"><a href="#development">Development</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

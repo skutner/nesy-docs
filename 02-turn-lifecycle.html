@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>02 Turn lifecycle — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link active" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="02-turn-lifecycle">02 Turn lifecycle</h1>
+<p>Everything in this page lives in <code>src/nesy/loop/orchestrator.py</code> unless another file is named.</p>
+<h2 id="entry-points">Entry points</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Used by</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Orchestrator.run_turn(utterance, *, check_ambiguity=None) -&gt; TurnResult</code></td>
+<td>CLI <code>repl</code>/<code>run</code>, demo, MCP <code>nesy_run_turn</code></td>
+<td>Full Generate → Verify → Repair loop, optional ambiguity check, commit</td>
+</tr>
+<tr>
+<td><code>Orchestrator.execute_plan(plan, *, utterance="(direct plan)") -&gt; TurnResult</code></td>
+<td>MCP <code>nesy_execute_plan</code> and <code>&lt;domain&gt;.&lt;op&gt;</code> tools</td>
+<td>Verifies and commits a plan someone else wrote. No generation, no retries: the caller gets the feedback</td>
+</tr>
+<tr>
+<td><code>Orchestrator.verify_only(plan) -&gt; VerifiedPlan</code></td>
+<td>tests, tooling</td>
+<td>Runs Verify only and raises <code>ValueError</code> with the rendered feedback on failure</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>engine.create_orchestrator(domain, *, config, backend, registry, session_id, state, memory)</code>
+builds one. It reads <code>EngineConfig.from_env()</code> when no config is given, resolves the domain
+through <code>default_registry()</code>, opens <code>WorldState(session_id, domain, path=cfg.db_path)</code>, creates
+the backend with <code>create_backend(cfg, plugin)</code> and attaches <code>SkillMemory(state.conn)</code> to the
+same SQLite connection. The <code>Orchestrator</code> constructor syncs the domain&rsquo;s tool specs into
+skill memory and builds an <code>EquivalenceChecker</code> with <code>solver_timeout_ms</code>.</p>
+<h2 id="the-loop-at-a-glance">The loop at a glance</h2>
+<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
+  autonumber
+  participant O as Orchestrator
+  participant M as SkillMemory / WorldState
+  participant L as LLM backend
+  participant V as Verify (schema, refs, AST, units)
+  participant H as SolverHub
+  participant D as DomainPlugin
+  loop attempt in range(max_retries + 1)
+    O-&gt;&gt;M: top_k_tools, search_skills, prompt_summary, constants
+    O-&gt;&gt;L: GenerationRequest (system + user prompt, closed plan schema)
+    L--&gt;&gt;O: raw text
+    O-&gt;&gt;V: extract JSON, FormalPlan.model_validate, _check_references
+    O-&gt;&gt;D: axioms / plan_axioms
+    O-&gt;&gt;V: hub.prepare → sandbox + unit normalization
+    O-&gt;&gt;H: hub.solve(problem, plan.solver)
+    H--&gt;&gt;O: SolverResult (re-verified) or UNSAT core
+    O-&gt;&gt;O: _bind: resolve $var refs, domain.validate_args
+    O-&gt;&gt;D: check_generated_plan (generated samples only)
+    alt any stage failed
+      O-&gt;&gt;O: VerificationFeedback → next attempt&#x27;s prompt
+    else verified
+      O-&gt;&gt;M: checkpoint (SAVEPOINT)
+      O-&gt;&gt;D: validate_args, preconditions, execute per op
+      O-&gt;&gt;M: upsert/delete entities, append_commands, record_turn, record_skill
+      O-&gt;&gt;M: commit (RELEASE) or rollback (ROLLBACK TO)
+    end
+  end</pre></div>
+<h2 id="stage-by-stage">Stage by stage</h2>
+<p>Each attempt calls <code>_request</code> (context) and then <code>_generate_and_verify</code>. A failure at any
+stage raises an internal <code>_Failure</code> carrying a <code>VerificationFeedback</code> with one of the
+<code>FeedbackStage</code> values from <code>core/schemas.py</code>.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Stage</th>
+<th>Method</th>
+<th>Failure feedback</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>Context.</strong> Retrieve the top-k tools (<code>top_k_tools</code>, default 8) by FTS5 BM25, the top-k verified examples (<code>search_skills</code>, default 3, filtered to retrieved ops), the world-state table, domain constants. Build the closed plan schema and the prompts. Sample 0 uses <code>temperature</code> (0.0); the ambiguity sample uses <code>ambiguity_temperature</code> (0.4).</td>
+<td><code>_request</code></td>
+<td><code>INTERNAL</code> if <code>domain.turn_guidance</code> raises</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Generate.</strong> <code>backend.generate(request).text</code></td>
+<td><code>_generate_and_verify</code></td>
+<td><code>BACKEND</code> (ends the turn)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Schema.</strong> Extract JSON (strip <code>&lt;think&gt;</code> blocks and fences), <code>json.loads</code>, <code>FormalPlan.model_validate</code></td>
+<td><code>_verify_text</code></td>
+<td><code>SCHEMA</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>References.</strong> Unknown ops, unknown args, <code>requires_existing</code> targets, <code>creates</code> collisions, undeclared <code>$var</code>, <code>.si</code> rules (CP-SAT rejects <code>.si</code>), non-finite floats, reserved constraint-id prefixes, reserved constant names, coreference targets that are not entities. Then literal args are type-checked against the op&rsquo;s Pydantic model.</td>
+<td><code>_check_references</code>, <code>_literal_arg_problems</code></td>
+<td><code>REFERENCE</code></td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Axioms.</strong> Domain axioms for each op are generated as tracked constraints (ids collide-proofed with <code>:op{i}</code>).</td>
+<td><code>_axioms</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>AST + units.</strong> <code>SandboxScope.for_plan(...)</code> then <code>hub.prepare</code> = <code>SolveProblem.build</code>: every constraint and the objective are sandbox-validated, then unit-normalized. <code>var__si</code> alias variables are added for <code>$var.si</code> references.</td>
+<td><code>_verify_text</code>, <code>_si_aliases</code></td>
+<td><code>AST</code>, <code>UNITS</code></td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Solve.</strong> <code>hub.solve(problem, plan.solver)</code>; the hub re-verifies any SAT answer.</td>
+<td><code>_verify_text</code></td>
+<td><code>UNSAT</code> (with the unsat core as <code>conflicts</code>) or <code>SOLVER</code></td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Bind.</strong> Replace <code>$var</code> / <code>$var.si</code> with solved values (<code>core/refs.py</code>), then <code>domain.validate_args</code>.</td>
+<td><code>_bind</code></td>
+<td><code>PRECONDITION</code> (&ldquo;solved values do not fit the operation argument types&rdquo;)</td>
+</tr>
+<tr>
+<td>9</td>
+<td><strong>Generated-result check.</strong> <code>domain.check_generated_plan(utterance, plan, bound_arguments)</code>. Only engineering implements it (independent SI check of cylinder bore / motor torque). Not run for <code>execute_plan</code>.</td>
+<td><code>_generate_and_verify</code></td>
+<td><code>PRECONDITION</code></td>
+</tr>
+<tr>
+<td>10</td>
+<td><strong>Execute &amp; commit.</strong> In one savepoint: <code>begin_turn</code>, then for each op <code>validate_args</code>, <code>resolve_entity_id</code>, the <code>creates</code> existence check, <code>domain.preconditions</code>, <code>domain.execute</code>, entity upserts/deletes, mentions. Then <code>append_commands</code>, <code>record_turn</code>, <code>record_skill</code>.</td>
+<td><code>_apply</code>, <code>_execute</code>, <code>_finalize</code></td>
+<td><code>PRECONDITION</code>, <code>EXECUTION</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Anything unexpected inside verification is caught and reported as <code>INTERNAL</code> rather than
+escaping, so a bug in a handler or bridge cannot leave a half-applied turn.</p>
+<p>Note on ordering: domain <strong>preconditions are not a Verify stage</strong>. They run inside
+<code>_execute</code>, under the savepoint, at commit time (or during the dry run when ambiguity
+checking is on). A precondition failure rolls the savepoint back and re-enters the repair
+loop like any other failure.</p>
+<h2 id="the-repair-loop">The repair loop</h2>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart LR
+  A[attempt n] --&gt; G[Generate]
+  G --&gt; V{Verify + execute}
+  V --&gt;|ok| C[committed]
+  V --&gt;|BACKEND or INTERNAL| F[failed]
+  V --&gt;|SCHEMA, REFERENCE, AST, UNITS,&lt;br/&gt;SOLVER, UNSAT, PRECONDITION, EXECUTION| R[append feedback,&lt;br/&gt;keep raw plan]
+  R --&gt;|retries left| A
+  R --&gt;|out of attempts| F</pre></div>
+<ul>
+<li>Attempts run <code>for attempt in range(max_retries + 1)</code>. With the default <code>max_retries = 3</code>
+  that is one first try plus three repairs: the demo&rsquo;s rejected offsite and $900k turns both
+  show four attempts.</li>
+<li><code>BACKEND</code> and <code>INTERNAL</code> failures stop immediately. Every other stage is repairable.</li>
+<li>The next prompt carries the previous raw candidate (first 16,000 characters) under
+  <code>PREVIOUS CANDIDATE TO REPAIR</code> and <strong>the last two</strong> feedback items under
+  <code>YOUR PREVIOUS ATTEMPT FAILED VERIFICATION</code> (<code>build_user_prompt</code>, <code>feedback[-2:]</code>).</li>
+<li>On the first repair after a <code>REFERENCE</code> failure the decoding schema itself is narrowed
+  (<code>constrain_repair_references</code>): <code>coreference_map</code> values must be existing entity ids, and
+  <code>$ref</code> strings are limited to declared names when the unknown ones are spelling variants.</li>
+<li><code>VerificationFeedback.render()</code> produces the text the model sees:</li>
+</ul>
+<p>Observed, unknown-variable fault injected on turn 2 of the drawing session (attempt 2 commits):</p>
+<pre><code class="language-text">[AST FAILURE] 1 expression(s) rejected by the AST sandbox
+  - constraint 'c_right_of': unknown name 'circle_1_radius' (declared variables: circle_1_cx, circle_1_cy, circle_1_r); did you mean 'circle_1_r', 'circle_1_cy', 'circle_1_cx'? at col 0 [Name]
+    circle_1_radius - circle_1_r == rect_1.right + layout.gap
+    ^^^^^^^^^^^^^^^
+</code></pre>
+<p>Observed, off-canvas constraint injected on turn 3 (attempt 2 commits):</p>
+<pre><code class="language-text">[UNSAT FAILURE] constraints are jointly unsatisfiable; minimal conflicting set: c_above, axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry — relax or correct one of the listed constraints
+  Minimal conflicting constraint set (unsat core):
+    * c_above [plan]: ellipse_1_cy - ellipse_1_ry == circle_1.top + 600  # above circle_1
+    * axiom:ellipse_1:inside_top [axiom]: ellipse_1_cy + ellipse_1_ry &lt;= canvas.top  # ellipse_1 must stay on the 800x600 canvas
+    * axiom:ellipse_1:min_ry [axiom]: ellipse_1_ry &gt;= 1  # ellipse_1 needs a positive size
+</code></pre>
+<h2 id="transactions">Transactions</h2>
+<div class="mermaid-wrap"><pre class="mermaid">sequenceDiagram
+  participant O as Orchestrator._apply
+  participant S as WorldState (SQLite)
+  O-&gt;&gt;S: checkpoint() → SAVEPOINT nesy_sp_n
+  O-&gt;&gt;S: _execute: begin_turn, upserts, deletes, mentions
+  alt commit=True
+    O-&gt;&gt;S: _finalize: append_commands, record_turn, record_skill
+    O-&gt;&gt;S: commit(cp) → RELEASE nesy_sp_n
+  else commit=False (dry run)
+    O-&gt;&gt;S: rollback(cp) → ROLLBACK TO + RELEASE
+  else any exception
+    O-&gt;&gt;S: rollback(cp), restore entity ids, re-raise
+  end</pre></div>
+<ul>
+<li>Verification (stages 3–9) runs before any savepoint and never touches state.</li>
+<li><code>SkillMemory</code> uses the same connection and nests its own <code>nesy_mem_n</code> savepoints, so a
+  rolled-back turn also discards its skill template and tool-index writes.</li>
+<li>After a rollback the orchestrator restores each <code>BoundOperation.entity_id</code> to its pre-run
+  value, because <code>resolve_entity_id</code> may have assigned auto ids during the failed run.</li>
+</ul>
+<h2 id="ambiguity-checking-optional">Ambiguity checking (optional)</h2>
+<p>When <code>check_ambiguity</code> is on (<code>NESY_CHECK_AMBIGUITY=1</code>, the CLI flag, or the MCP argument),
+a verified first plan is not committed straight away:</p>
+<ol>
+<li><strong>Dry run</strong> the first plan with <code>_apply(commit=False)</code>, so preconditions and handlers are
+   exercised and then rolled back.</li>
+<li><code>_ambiguity</code> draws a <strong>second sample</strong> (<code>sample_index=1</code>, temperature 0.4) through the same
+   Generate/Verify path, with up to <code>max_retries + 1</code> tries, and dry-runs it too.</li>
+<li><code>EquivalenceChecker.check(first, second, existing_entities)</code> returns an
+   <code>AmbiguityReport</code> (see <a href="04-equivalence-and-ambiguity.html">04</a>).</li>
+<li>If the method is in <code>BLOCKING_METHODS = ("structural", "z3-witness", "concrete")</code> and
+   the plans are not equivalent, the turn returns <code>status="ambiguous"</code> with the clarification
+   question in <code>error</code>, and <strong>nothing is committed</strong>.</li>
+<li>Otherwise the first plan commits. This includes <code>inconclusive</code>, which is what <code>_ambiguity</code>
+   returns when no second sample could be verified.</li>
+</ol>
+<h2 id="execute_plan-differences"><code>execute_plan</code> differences</h2>
+<ul>
+<li>Accepts a <code>FormalPlan</code>, a mapping, or raw text (raw text goes through JSON extraction).</li>
+<li>One attempt, no feedback loop, no <code>check_generated_plan</code>, no ambiguity check.</li>
+<li>Records a skill template only when the utterance is meaningful: not for <code>(direct plan)</code>,
+  <code>(mcp plan)</code> or any <code>(mcp …)</code> utterance.</li>
+<li>MCP domain-op tools (<code>drawing.draw_rect</code>, …) wrap their literal arguments in a one-op
+  <code>solver: "direct"</code> plan and call <code>execute_plan</code>, so axioms and preconditions still apply.</li>
+</ul>
+<h2 id="what-a-turn-returns">What a turn returns</h2>
+<p><code>TurnResult</code> fields: <code>session_id, domain, utterance, status ("committed" | "ambiguous" |
+"failed"), turn_id, plan, solver, bindings, si_bindings, objective_value, operations
+(BoundOperation list), commands, attempts (AttemptRecord list), ambiguity, error, timings</code>.
+Properties: <code>ok</code> (status is committed) and <code>repaired</code>.</p>
+<p><code>AttemptRecord</code> keeps <code>attempt, sample_index, raw, ok, stage, feedback, solver,
+solver_status, generate_ms, verify_ms, solve_ms</code> for every try, so a caller can see exactly
+how a turn was repaired.</p>
+<p>Observed timings for the fourth canonical drawing turn with the mock backend:
+<code>total_ms ≈ 1.8, generate_ms ≈ 0.13, verify_ms ≈ 0.49, solve_ms ≈ 0.05</code>.</p>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="01-overview.html"><small>← Previous</small><strong>01 · Overview</strong></a>
+      <a class="next" href="03-verification-and-solvers.html"><small>Next →</small><strong>03 · Verification &amp; Solvers</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/02-turn-lifecycle.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/02-turn-lifecycle.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#entry-points">Entry points</a></li><li class="lvl-2"><a href="#the-loop-at-a-glance">The loop at a glance</a></li><li class="lvl-2"><a href="#stage-by-stage">Stage by stage</a></li><li class="lvl-2"><a href="#the-repair-loop">The repair loop</a></li><li class="lvl-2"><a href="#transactions">Transactions</a></li><li class="lvl-2"><a href="#ambiguity-checking-optional">Ambiguity checking (optional)</a></li><li class="lvl-2"><a href="#execute_plan-differences">execute_plan differences</a></li><li class="lvl-2"><a href="#what-a-turn-returns">What a turn returns</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>

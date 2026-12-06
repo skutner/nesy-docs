@@ -1,0 +1,669 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>nesy-web: Browser-CPU Neuro-Symbolic Architecture Plan (Revision 2 — Post-Audit Spec) — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link active" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="nesy-web-browser-cpu-neuro-symbolic-architecture-plan-revision-2-post-audit-spec"><code>nesy-web</code>: Browser-CPU Neuro-Symbolic Architecture Plan (Revision 2 — Post-Audit Spec)</h1>
+<blockquote>
+<p><strong>Status:</strong> Revision 2 — Incorporates adversarial review findings from <a href="browser-cpu-plan-review.html">browser-cpu-plan-review.md</a> and <a href="browser-cpu-review-codex.html">BROWSER_CPU_ARCHITECTURE_REVIEW_codex.md</a><br />
+<strong>Baseline Reference:</strong> Python <code>nesy</code> v0.1 (<code>src/nesy/</code>, <code>IMPLEMENTATION_PLAN.md</code>, <code>docs/01-overview.md</code>–<code>07-interfaces.md</code>, 422 offline + 3 <code>live_llm</code> tests)<br />
+<strong>Target Runtime:</strong> Standard Web Browser, <strong>CPU-Only Execution</strong> (<code>wasm32</code> + 128-bit WASM SIMD + Web Workers + OPFS; zero WebGPU or server requirement)</p>
+</blockquote>
+<hr />
+<h2 id="0-revision-2-changelog-audit-resolution-summary">0. Revision 2 Changelog (Audit Resolution Summary)</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Audit Area</th>
+<th>Findings Addressed</th>
+<th>Resolution in Revision 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Exact Numerics, Units &amp; JSON</strong></td>
+<td>Codex C1, M8; Claude M3, M10</td>
+<td>Eliminated untagged JS <code>number</code> on <code>IntentPlan</code> wire (pre-tagged span pointers + decimal/int string lexemes). Matched Python&rsquo;s exact two-path literal rule (<code>int -&gt; BigInt</code>, <code>float -&gt; binary64 -&gt; Ryū shortest decimal -&gt; BigInt Fraction</code>). Exported unit table + <code>pi = 3141592653589793/10^15</code> + <code>psi = 8896443230521/1290320000</code> directly from Python <code>get_fraction_ureg()</code> in CI. Added recursive <code>assertStrictFiniteJson</code> at every RPC/SQLite boundary.</td>
+</tr>
+<tr>
+<td><strong>SAT, UNSAT, OPTIMAL &amp; Solvers</strong></td>
+<td>Claude C3, M2, M4, M9; Codex C2, C3, M6, M8</td>
+<td>Restored <code>DirectBridge</code>. Replaced floating-point <code>HiGHS</code> as primary scheduler with an exact <code>BigInt</code> <strong><code>ExactDisjunctiveIntSolver</code></strong> (exact integer bounds + <code>NoOverlap</code> branch-and-bound + deletion-filter minimal cores, demoting <code>HiGHS</code> to optional primal-candidate generator in a reapable worker). Exempted <code>ExactLinearVerifier</code> from any float fallback (uncapped <code>BigInt</code> with explicit pivot/bit/time caps -&gt; <code>UNKNOWN</code>), reproducing all 3 branches of <code>SolverHub._confirm_noise</code>. Replaced local Interval-Newton with global <strong><code>ExactPolynomialSolver</code></strong> (pole guards + square-free GCD + Cauchy bounds + <code>BigInt</code> Sturm chains).</td>
+</tr>
+<tr>
+<td><strong><code>z3-wasm</code> &amp; Header-Free Reality</strong></td>
+<td>Claude M4; Codex M6</td>
+<td>Removed nonexistent single-thread <code>z3-wasm</code> claim and broken <code>256 MB</code> reap threshold (<code>z3-solver@5.5.0</code> requires <code>SharedArrayBuffer</code> and 2 GB static memory). Expanded disjunctive relations (<code>next_to</code>) into explicit solver branches (cap 8) so built-in domains need <strong>zero <code>z3-wasm</code></strong>. Added strict capability matrix: unsupported SMT queries without <code>COOP</code>/<code>COEP</code> fail closed (<code>SolveStatus.ERROR</code>), never false <code>UNSAT</code> or false equivalence.</td>
+</tr>
+<tr>
+<td><strong><code>IntentPlan</code> Coverage &amp; Abstention</strong></td>
+<td>Claude C2, M1, §3, M14; Codex C5, M1</td>
+<td>Added <code>abstain</code> union variant, typed lists (<code>participants</code>), pre-tagged number/clock-time/text span pointers + mandatory <strong>Span-Consumption Verification</strong>, same-turn step refs (<code>{ s: idx }</code>), step <code>size</code> adjectives (<code>tiny</code>/<code>small</code>/<code>normal</code>/<code>large</code>), bounded affine values (<code>Lin</code>/<code>Bnd</code>), tri-state booleans (<code>true</code>/<code>false</code>/<code>{ auto: true }</code>), separate <code>@formula_intent</code> registry, AST-level port substitution, sequential multi-op <code>plan_axioms</code>, and shared declarative <code>domain_spec.json</code> manifests. Disabled tool pruning when domain ops <code>&lt;= 12</code>.</td>
+</tr>
+<tr>
+<td><strong>Ambiguity &amp; Tier-0 Safety</strong></td>
+<td>Claude C1, C2; Codex M3, M4</td>
+<td>Kept <code>check_ambiguity</code> opt-in/configurable as in v0.1. Replaced broken in-place top-2 token mutation with <strong>confidence-independent structural/referent enumeration</strong> + optional <strong>full-suffix KV re-decode</strong> over single-token <code>@e</code>/<code>@op</code> handles (additive only). Kept honest method labels (<code>concrete</code> at <code>1e-9</code> relative, <code>lp-proof</code>/<code>lp-pinned</code>, <code>z3-proof</code>/<code>z3-witness</code>). Restricted Tier-0 execution to <strong>100%-consumed PEG parses</strong> or <strong>exact protected-skeleton hashes</strong>; demoted embeddings to optional retrieval only (<code>&gt; 25</code> ops).</td>
+</tr>
+<tr>
+<td><strong>Snapshot Concurrency, OPFS &amp; Drag</strong></td>
+<td>Claude M7, M8, M11; Codex C4, M5, M6</td>
+<td>Added monotonic <code>state_rev</code> optimistic concurrency + serialized FIFO Turn Queue + <code>SAVEPOINT</code> sequential dry-runs. Standardized on <code>@sqlite.org/sqlite-wasm</code> <strong><code>opfs-sahpool</code></strong> VFS across all header modes with Web Locks + <code>BroadcastChannel</code> multi-tab single-writer proxy and <code>navigator.storage.persist()</code>. Defaulted relations to <code>lifetime: "turn"</code> (v0.1 parity); opt-in <code>persistent</code> drags lock shape dimensions and commit exact <code>move_shape</code> commands for every moved entity.</td>
+</tr>
+<tr>
+<td><strong><code>wllama</code> 4.0, Weights &amp; Budgets</strong></td>
+<td>Claude M5, M6; Codex M2, M7</td>
+<td>Corrected GGUF <code>Q4_K_M</code> sizes (<code>SmolLM2-360M</code> ~271 MB, <code>Gemma-3-270M</code> ~253 MB, <code>SmolLM2-135M</code> ~106 MB; noted <code>Qwen3-0.6B</code> is 397–484 MB with no <code>-Instruct</code> suffix). Reconciled prefill/decode math (<code>p50</code> laptop Tier-2: <code>650–1,350 ms</code>) and added <strong>Phase 0 Browser Benchmark Gate</strong>. Defined stock <code>wllama@4.0</code> completion + OPFS <code>saveSlot</code>/<code>loadSlot</code> as baseline, with custom C++ singleton-mask batching gated as an optional optimization.</td>
+</tr>
+<tr>
+<td><strong>Distillation &amp; Semantic CI Gates</strong></td>
+<td>Claude M12, M13; Codex C5, Minor</td>
+<td>Replaced <code>verify_only()</code> teacher filter with full <code>check_generated_plan</code> + sequential dry-run + <strong>independent procedural post-state equivalence + teacher round-trip check</strong>, preserving multi-target ambiguous sets and abstain examples. Upgraded CI gates to semantic parity (inclusion-minimal core proofs, unique-optimum binding checks, stratified <code>0.0%</code> false-SAT/UNSAT &amp; <code>&lt;= 0.5%</code> wrong-commit ceiling).</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="1-objective-scope-physical-envelopes">1. Objective, Scope &amp; Physical Envelopes</h2>
+<p>Python <code>nesy</code> maps multi-turn natural language instructions to deterministic operations verified by formal solvers (<code>Kiwi</code>, <code>Z3</code>, <code>OR-Tools CP-SAT</code>, <code>SymPy</code> + <code>Pint</code>) inside transactional <code>SQLite</code> savepoints. <code>nesy</code> guarantees <strong>verifier soundness</strong> (every committed operation satisfies closed schemas, AST whitelists, dimensional homogeneity, solver constraints within <code>1e-12</code> or exact rationals, and domain preconditions) plus <strong>scoped intent checks</strong> (<code>coreference_map</code> verbatim grounding, <code>check_generated_plan</code>, and optional <code>check_ambiguity</code>).</p>
+<p><code>nesy-web</code> brings that engine into a <strong>standard browser tab running purely on the CPU</strong> (<code>wasm32</code> + 128-bit WASM SIMD + Web Workers + OPFS), subject to four physical constraints:</p>
+<ol>
+<li><strong>Download &amp; RAM Ceiling:</strong> Users cannot download 4.5 GB (<code>Qwen3-8B-4bit</code>), and mobile browsers (notably iOS Safari WebKit ~1.2–1.5 GB per-tab Jetsam limit) kill heavy tabs. Practical neural weight budgets are <strong>106–280 MB (<code>Q4_K_M</code> GGUF, 135M–360M parameters)</strong> persisted in OPFS, keeping <strong>peak</strong> tab RSS (including GGUF staging, WASM heaps, KV cache, thread stacks, SQLite, and solver workers) under <strong>650 MB desktop / 420 MB mobile</strong>.</li>
+<li><strong>CPU Throughput Reality (Measured Baseline Assumption, Gated by Phase 0):</strong>
+   * Laptop CPU (<code>wasm32</code> SIMD128, 4–6 threads via <code>SharedArrayBuffer</code>): <strong>~150–350 tok/s prefill</strong>, <strong>~25–50 tok/s decode</strong> on a 270M–360M <code>Q4_K_M</code> model.
+   * Midrange mobile CPU or single-thread SIMD fallback (no <code>COOP</code>/<code>COEP</code>): <strong>~45–110 tok/s prefill</strong>, <strong>~10–22 tok/s decode</strong>.
+   * Consequence: A v0.1 prompt (<code>~1,800</code> tokens) + verbose <code>FormalPlan</code> output (<code>~220</code> tokens) takes <strong>9–16 s per attempt</strong> on laptop CPU and <strong>25–50 s</strong> on mobile—before any repair retry or optional second ambiguity sample.</li>
+<li><strong>Sub-500M Reasoning Boundary:</strong> Models at 135M–360M reliably perform reference selection, intent/tool classification, and typed slot binding over short contexts, but degrade sharply when synthesizing multi-equation spatial or scheduling algebra from prose (such as the 8 simultaneous centering/aspect/containment equations for <em>&ldquo;draw a small square inside the first rectangle&rdquo;</em>).</li>
+<li><strong>Browser WASM Library Constraints:</strong>
+   * <code>ortools</code> CP-SAT has no browser WASM package.
+   * <code>highs</code> (<code>1.16.x</code> WASM) uses floating-point tolerances (<code>1e-6</code> feasibility/integrality, <code>1e-4</code> relative MIP gap) and computes IIS only on continuous LP relaxations—it <strong>cannot</strong> certify integer <code>OPTIMAL</code> or explain disjunctive <code>NoOverlap</code> conflicts on its own.
+   * <code>z3-solver</code> (<code>5.5.0</code> npm) requires <code>SharedArrayBuffer</code> (<code>COOP</code>/<code>COEP</code> headers), ships <strong>no</strong> official single-thread build, and allocates a fixed <strong>2 GB</strong> shared <code>WebAssembly.Memory</code> at startup (<code>TOTAL_MEMORY=2GB</code>), making it unavailable in non-isolated embeds and unsafe on iPhone Safari.
+   * <code>@wllama/wllama</code> (<code>4.0.x</code>) supports GBNF grammars and KV slot save/restore, but removed JS-level step-by-step <code>decode</code>/<code>samplingSample</code> APIs in v3.0.</li>
+</ol>
+<hr />
+<h2 id="2-preserved-invariants-explicit-capability-contracts">2. Preserved Invariants &amp; Explicit Capability Contracts</h2>
+<p>Every correctness invariant from <code>docs/01-overview.md</code> is preserved, with zero silent weakening:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Invariant</th>
+<th><code>nesy-web</code> Enforcement Mechanism</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td><strong>No dynamic code execution</strong></td>
+<td>Zero <code>eval</code>, <code>new Function</code>, or dynamic <code>import()</code> on untrusted strings. Both <code>IntentPlan</code> lowering and external <code>FormalPlan</code> inputs pass through the same whitelisting AST validator (<code>ast_sandbox.ts</code>), enforcing <code>&lt;= 2000</code> chars, <code>&lt;= 400</code> input AST nodes (counted identically to Python <code>ast.walk</code>), depth <code>&lt;= 48</code>, <code>&lt;= 64</code> macro expansions, post-expansion node cap, literal exponent <code>|e| &lt;= 16</code>, literal magnitude <code>&lt;= 1e30</code>, Python operator precedence, chained comparisons, Python floor-modulo (<code>%</code>), and inactive-branch short-circuiting. Fuzz-tested against Python <code>ast_sandbox.py</code>.</td>
+</tr>
+<tr>
+<td>2</td>
+<td><strong>Exact numeric &amp; unit parity</strong></td>
+<td>Integer lexemes stay exact <code>BigInt</code>; float literals follow Python&rsquo;s exact <code>binary64 -&gt; shortest decimal (Ryū) -&gt; BigInt Fraction</code> rule (<code>0.10000000000000001 == 0.1</code> is <code>true</code>). Unit dimensions, aliases, offset-unit factor checks, <code>pi</code>, and exact rational SI factors come from a <strong>CI-generated manifest exported from Python <code>get_fraction_ureg()</code></strong> (<code>1 psi = 8896443230521/1290320000 Pa</code>). Bounded <code>1024</code>-bit float fallback is permitted <strong>only</strong> in AST constant folding and <code>TolerantNumericBuilder</code> (with <code>_UnderflowError</code> rejection and <code>FLOAT_FALLBACK_ERROR</code> propagation), <strong>never</strong> inside proof engines.</td>
+</tr>
+<tr>
+<td>3</td>
+<td><strong>Independent SAT re-verification</strong></td>
+<td>Port <code>TolerantNumericBuilder</code> (<code>solvers/base.py:176</code>) 1:1: exact <code>0</code> error for literals, <code>int</code>s, <code>bool</code>s, and <code>_rational_bindings</code> witnesses (verifying <code>normalize_real(witness) === published</code>); first-order error propagation <code>eps = 1e-12 * (m_left + m_right)</code> for approximate reals; exact strict <code>&lt;</code>/<code>&gt;</code>; conservative <code>!=</code> (<code>gap &gt; eps</code>); <code>problem_scale</code> applied <strong>only</strong> to <code>Kiwi</code> float outputs.</td>
+</tr>
+<tr>
+<td>4</td>
+<td><strong>Certified Kiwi noise, OPTIMAL &amp; UNSAT</strong></td>
+<td>Kiwi noise-band passes run the exact 3-way <code>_confirm_noise</code> protocol (<code>hub.py:258</code>) in uncapped <code>BigInt</code> <code>ExactLinearVerifier</code>: (1) near-box <code>1e-9 * max(1, |v_i|)</code> feasible -&gt; <code>SAT</code>, (2) near-box infeasible + global feasible -&gt; candidate drift <code>ERROR</code>, (3) global infeasible (certified by Farkas dual ray) -&gt; source-clause deletion-filtered <strong>inclusion-minimal</strong> <code>UNSAT</code> core. <code>OPTIMAL</code> requires an exact proof over the full unclamped domain; any clamped, timed-out, or uncertified candidate reports at most verified <code>SAT</code> or <code>ERROR</code>. Unexplained infeasibility always reports <code>ERROR</code>, never <code>UNSAT</code>.</td>
+</tr>
+<tr>
+<td>5</td>
+<td><strong>Snapshot-consistent atomic commits</strong></td>
+<td>Verification never mutates state. Dry-runs execute sequentially inside a rolled-back SQLite <code>SAVEPOINT</code> so intra-turn effects are checked. Commits execute synchronously on a single serialized Turn Queue in <code>SYM_W</code>, verifying <code>state_rev === snapshot_rev</code> inside <code>SAVEPOINT turn_commit ... RELEASE</code> before mutating entities, derived constants, counters, command tape, turn log (idempotent <code>request_id</code>), recency, persistent edges, and <code>SkillMemory</code>.</td>
+</tr>
+<tr>
+<td>6</td>
+<td><strong>Protected axioms &amp; provenance</strong></td>
+<td>Reserved ID prefixes (<code>axiom:</code>, <code>bound:</code>, <code>domain:</code>, <code>hint:</code>, <code>si:</code>) are rejected at all untrusted boundaries (<code>IntentPlan</code> and external <code>FormalPlan</code>). Lowerer-generated constraints carry structured provenance <code>(step_idx, source_kind, span_id)</code> without suppressing or colliding with domain axioms.</td>
+</tr>
+<tr>
+<td>7</td>
+<td><strong>Honest ambiguity &amp; intent checks</strong></td>
+<td>Every generated/parsed/cached turn runs <strong>Span-Consumption Verification</strong> + <code>domain.check_generated_plan</code> + sequential dry-run. When <code>check_ambiguity</code> is enabled, <code>AmbiguityReport.method</code> uses honest solver-specific labels (<code>structural</code>, <code>lp-proof</code>, <code>lp-pinned</code>, <code>z3-proof</code>, <code>z3-pinned</code>, <code>z3-witness</code>, <code>concrete</code> at <code>1e-9</code> relative, <code>inconclusive</code>).</td>
+</tr>
+<tr>
+<td>8</td>
+<td><strong>Strict finite JSON everywhere</strong></td>
+<td>Recursive <code>assertStrictFiniteJson</code> runs <strong>before</strong> serialization/coercion at every Worker RPC, SQLite read/write, and public output—rejecting <code>NaN</code>, <code>±Infinity</code>, <code>undefined</code>, duplicate JSON keys, <code>&gt; 64</code> depth, and <code>binary64</code> text overflows (<code>1e400</code>). <code>null</code> never encodes an omitted parameter.</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="3-worker-topology-capability-matrix-opfs-concurrency">3. Worker Topology, Capability Matrix &amp; OPFS Concurrency</h2>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
+  subgraph MAIN[&quot;Main Thread (UI + Tab Lock Coordinator)&quot;]
+    UI[&quot;Interactive Workspace + SVG/Schedule/Sizing Views + Durability Indicator&quot;]
+    LOCK[&quot;Web Locks + BroadcastChannel Tab Router&lt;br/&gt;(Elects 1 DB Owner Tab; Proxies Secondary Tabs)&quot;]
+    DM[&quot;rAF-Coalesced Direct-Manipulation Controller&quot;]
+  end
+
+  subgraph SYM_W[&quot;Symbolic &amp; State Worker (Owner Tab Only, ~1.2 MB WASM)&quot;]
+    QUEUE[&quot;Serialized Turn Queue + Monotonic state_rev + Watchdog&quot;]
+    PRE[&quot;Lexical Span Pre-Tagger + Reference Enumerator&quot;]
+    T0[&quot;Tier 0: Full-Span PEG Parser + Exact Protected-Skeleton Cache&quot;]
+    LOW[&quot;Deterministic Lowering Compiler (IntentPlan → FormalPlan)&quot;]
+    CORE[&quot;AST Sandbox + BigInt ExactRational + Exported Unit Table&quot;]
+    FAST_SOLVE[&quot;Fast In-Worker Solvers (&lt; 15 ms cap)&lt;br/&gt;DirectBridge · KiwiBridge · ExactLinearVerifier · ExactPolynomialSolver&quot;]
+    DB[&quot;@sqlite.org/sqlite-wasm (opfs-sahpool VFS)&lt;br/&gt;EXCLUSIVE + WAL + SAVEPOINTs + FTS5&quot;]
+  end
+
+  subgraph SOLVE_W[&quot;Preemptible Heavy-Solver Worker (Spawned on Demand, Watchdog-Terminable)&quot;]
+    DINT[&quot;ExactDisjunctiveIntSolver (BigInt Scheduling/Shelf + Minimal Core)&quot;]
+    HIGHS[&quot;HiGHS-wasm (~1.5 MB, Optional Primal Candidate Accelerator)&quot;]
+    Z3[&quot;z3-solver WASM (5.5.0, Lazy, Requires COOP/COEP + 2 GB Shared Memory)&quot;]
+  end
+
+  subgraph LLM_W[&quot;Neural Worker (~110–280 MB GGUF in OPFS)&quot;]
+    WLL[&quot;wllama 4.0 (SIMD128 Multi-Thread or 1-Thread Fallback)&lt;br/&gt;OPFS Slot Cache + Per-Turn GBNF&quot;]
+    EMB[&quot;Optional 22M Int8 Embedder (Loaded ONLY for Domains &gt; 25 Ops)&quot;]
+  end
+
+  UI --&gt; LOCK
+  LOCK &lt;--&gt;|&quot;Typed Validated RPC&quot;| QUEUE
+  DM &lt;--&gt;|&quot;Coalesced Drag Preview&quot;| FAST_SOLVE
+  QUEUE --&gt; PRE --&gt; T0
+  PRE --&gt;|&quot;Compact Delta + Dynamic GBNF&quot;| WLL
+  WLL --&gt;|&quot;IntentPlan&quot;| LOW
+  T0 --&gt; LOW --&gt; CORE --&gt; FAST_SOLVE
+  CORE &lt;--&gt;|&quot;Async Preemptible Solve&quot;| SOLVE_W
+  FAST_SOLVE --&gt; DB
+  SOLVE_W --&gt; DB</pre></div>
+<h3 id="31-deployment-capability-fallback-matrix-probed-at-worker-startup">3.1 Deployment Capability &amp; Fallback Matrix (Probed at Worker Startup)</h3>
+<p>At initialization, <code>nesy-web</code> runs an explicit runtime capability probe (<code>secureContext</code>, <code>wasmSimd</code>, <code>crossOriginIsolated</code>, <code>opfsSahPool</code>, <code>storagePersist</code>, <code>z3SharedMemory2GB</code>) and publishes a <code>RuntimeCapabilities</code> manifest:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Capability Tier</th>
+<th><code>COOP</code>/<code>COEP</code> (<code>SharedArrayBuffer</code>)</th>
+<th><code>wllama</code> Execution</th>
+<th>SQLite Persistence</th>
+<th>Solver Availability</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Tier A: Isolated Desktop</strong> (<code>COOP: same-origin</code>, <code>COEP: require-corp</code>)</td>
+<td>Yes</td>
+<td>Multi-thread WASM SIMD (<code>min(cores, 6)</code>)</td>
+<td><code>opfs-sahpool</code> (Web Locks single-owner across tabs)</td>
+<td><strong>100%:</strong> <code>Direct</code>, <code>Kiwi</code>, <code>ExactLinear</code>, <code>ExactDisjunctiveInt</code>, <code>ExactPolynomial</code>, <code>HiGHS</code>, + lazy <strong><code>z3-wasm</code> (2 GB)</strong></td>
+</tr>
+<tr>
+<td><strong>Tier B: Isolated Mobile</strong> (iOS Safari / Android Chrome with headers)</td>
+<td>Yes</td>
+<td>Multi-thread SIMD (Android) or 1-thread/Asyncify SIMD (iOS)</td>
+<td><code>opfs-sahpool</code> + <code>navigator.storage.persist()</code></td>
+<td>Built-in exact solvers + <code>HiGHS</code>; <code>z3-wasm</code> disabled if 2 GB <code>WebAssembly.Memory</code> probe fails</td>
+</tr>
+<tr>
+<td><strong>Tier C: Non-Isolated / Embedded</strong> (iframe or static host without headers)</td>
+<td>No</td>
+<td>Single-thread WASM SIMD128</td>
+<td><code>opfs-sahpool</code> (works <strong>without</strong> <code>SharedArrayBuffer</code>!)</td>
+<td>Built-in exact solvers + <code>HiGHS</code> (<strong>100% of <code>drawing</code>, <code>scheduling</code>, <code>engineering</code>, <code>shelf</code></strong>); general <code>z3</code>-only SMT queries fail closed with <code>SolveStatus.ERROR</code></td>
+</tr>
+<tr>
+<td><strong>Tier D: Restricted / Private Mode</strong> (OPFS blocked or quota = 0)</td>
+<td>Any</td>
+<td>Single-thread SIMD (or Tier-0 parser-only low-RAM mode)</td>
+<td>In-memory SQLite (<code>:memory:</code>) with explicit UI banner + JSON export</td>
+<td>Same as Tier B/C</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="32-sqlite-wasm-persistence-multi-tab-locking-crash-recovery">3.2 <code>sqlite-wasm</code> Persistence, Multi-Tab Locking &amp; Crash Recovery</h3>
+<ol>
+<li><strong>Single Canonical VFS (<code>opfs-sahpool</code>):</strong> Always open the database via <code>@sqlite.org/sqlite-wasm</code>&rsquo;s <code>opfs-sahpool</code> VFS inside <code>SYM_W</code> regardless of <code>crossOriginIsolated</code>, preventing VFS namespace split when headers change. Configure <code>PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;</code>.</li>
+<li><strong>Multi-Tab Single-Writer Protocol:</strong> Because <code>opfs-sahpool</code> acquires <code>SyncAccessHandle</code> locks exclusively per origin:
+   * On startup, a tab requests <code>navigator.locks.request("nesy-opfs-owner", { mode: "exclusive" }, ...)</code>.
+   * The <strong>Owner Tab</strong> boots <code>SYM_W</code> and calls <code>unpauseVfs()</code>.
+   * Any <strong>Follower Tab</strong> routes its turn/state RPCs over a typed <code>BroadcastChannel("nesy-rpc")</code> to the Owner Tab. If the Owner Tab closes or crashes, Web Locks automatically releases <code>"nesy-opfs-owner"</code>, the next Follower Tab promotes itself, opens <code>opfs-sahpool</code> (SQLite WAL recovery rolls back any uncommitted crash frame cleanly), and broadcasts a <code>leader_changed</code> event.</li>
+<li><strong>Storage Eviction Defense:</strong> Call <code>navigator.storage.persist()</code> on first write; display a visible pill if the browser refuses persistence (e.g., Safari 7-day ITP eviction) alongside 1-click <code>.nesy.json</code> session backup/restore.</li>
+<li><strong>Watchdog Preemption:</strong> <code>SOLVE_W</code> (<code>ExactDisjunctiveIntSolver</code>, <code>HiGHS</code>, <code>Z3</code>) runs outside <code>SYM_W</code>. If a solve exceeds <code>solver_timeout_ms</code> or <code>AbortController</code> fires, <code>SYM_W</code> terminates <code>SOLVE_W</code> immediately (<code>worker.terminate()</code>), leaving SQLite and <code>SYM_W</code> completely unblocked. <code>Z3</code> and <code>HiGHS</code> sub-workers are reaped after <strong>30s of idle time</strong>.</li>
+</ol>
+<hr />
+<h2 id="4-two-tier-intermediate-representation-intentplan-formalplan">4. Two-Tier Intermediate Representation (<code>IntentPlan</code> → <code>FormalPlan</code>)</h2>
+<h3 id="41-lexical-span-pre-tagger-pre-05-ms">4.1 Lexical Span Pre-Tagger (<code>PRE</code>, <code>&lt; 0.5 ms</code>)</h3>
+<p>Before Tier 0 or Tier 2 runs, a deterministic lexer scans the raw <code>utterance</code> and constructs an immutable <strong><code>SpanTable</code></strong>:
+* <strong><code>NumSpan</code> (<code>n: idx</code>):</strong> Exact integer or decimal string lexemes (<code>"120"</code>, <code>"50"</code>, <code>"3000"</code>, <code>"120000"</code> expanded exactly from <code>"$120k"</code> / <code>"$1.5m"</code>), optional unit token (<code>"kN"</code>, <code>"psi"</code>, <code>"px"</code>, <code>"USD"</code>), and exact character offsets <code>[start, end)</code>.
+* <strong><code>TimeSpan</code> (<code>t: idx</code>):</strong> Clock expressions (<code>"9:00"</code>, <code>"10:30"</code>, <code>"3pm"</code>, <code>"12:00 pm"</code>, <code>"noon"</code>, <code>"midnight"</code>), normalized deterministically to exact integer minutes (<code>540</code>, <code>630</code>, <code>900</code>, <code>720</code>) with explicit ambiguity metadata if 12-hour <code>am/pm</code> is omitted (e.g., <code>"at 3"</code> within a 09:00–17:00 workday resolves uniquely to <code>15:00 = 900</code>, whereas <code>"at 9"</code> flags <code>[540]</code>).
+* <strong><code>TextSpan</code> (<code>x: idx</code>):</strong> Quoted strings, capitalized participant names (<code>"Alice"</code>, <code>"Bob"</code>), and noun-phrase titles/purposes (<code>"design review"</code>, <code>"pump upgrade"</code>).
+* <strong><code>RefSpan</code> (<code>r: idx</code>):</strong> Verbatim deictic/anaphoric/ordinal phrases (<code>"it"</code>, <code>"its"</code>, <code>"that meeting"</code>, <code>"the first rectangle"</code>, <code>"the blue circle"</code>).</p>
+<p>Because the model points to <code>SpanTable</code> indices (<code>{"n": 0}</code>) rather than re-typing digits or strings, <strong>digit transcription typos, <code>float64</code> JSON rounding, and ungrounded <code>coreference_map</code> keys are structurally eliminated</strong>.</p>
+<h3 id="42-complete-intentplan-schema-packagescoresrcintent_schemats">4.2 Complete <code>IntentPlan</code> Schema (<code>packages/core/src/intent_schema.ts</code>)</h3>
+<pre><code class="language-ts">// Scoped references: existing WorldState entity, domain constant, or earlier step in THIS plan
+export type EntityRef =
+  | { e: string }                           // Existing entity_id in WorldState
+  | { c: string }                           // Read-only domain constant (e.g., &quot;canvas&quot;, &quot;day&quot;)
+  | { s: number };                          // Entity created by steps[s] (0 &lt;= s &lt; current_step)
+
+export type NumRef  = { n: number };        // Index into SpanTable.numbers (exact string + unit)
+export type TimeRef = { t: number };        // Index into SpanTable.times (exact integer minutes)
+export type TextRef = { x: number };        // Index into SpanTable.texts
+export type LexRat  = { q: [string, string] }; // Closed lexicon ratios: &quot;half&quot;-&gt;[&quot;1&quot;,&quot;2&quot;], &quot;twice&quot;-&gt;[&quot;2&quot;,&quot;1&quot;]
+
+// Bounded depth-1 affine expression (e.g., &quot;twice as wide as rect_1 plus 10&quot;)
+export interface AffineExpr {
+  lin: {
+    scale?: NumRef | LexRat;                // Dimensionless exact multiplier (default 1)
+    port: [EntityRef, string];              // Target entity/constant + port/attribute name
+    offset?: NumRef;                        // Optional dimension-compatible additive offset
+  };
+}
+
+export type BoundConstraint = { ge: NumRef | TimeRef | AffineExpr } | { le: NumRef | TimeRef | AffineExpr };
+
+export type SlotValue =
+  | boolean                                 // Explicit true / false (e.g., &quot;without VP sign-off&quot; -&gt; false)
+  | { auto: true }                          // Explicitly solver-inferred unknown (e.g., omitted sign-off)
+  | string                                  // Closed enum values ONLY (colors, directions, component types)
+  | NumRef
+  | TimeRef
+  | TextRef
+  | EntityRef
+  | AffineExpr
+  | BoundConstraint
+  | SlotValue[];                            // Bounded typed arrays (e.g., participants: [{x:1}, {x:2}])
+
+export interface RelationSpec {
+  pred: string;                             // Registered @domain_relation name
+  args: SlotValue[];                        // Typed positional arguments
+  strength?: &quot;required&quot; | &quot;strong&quot; | &quot;medium&quot; | &quot;weak&quot;; // Optional; plugin controls allowed overrides
+  lifetime?: &quot;turn&quot; | &quot;persistent&quot;;         // Default &quot;turn&quot; (imperative v0.1 parity)
+}
+
+export interface IntentStep {
+  kind: &quot;op&quot; | &quot;formula&quot;;                   // Distinguishes executable @deterministic_op vs @formula_intent
+  name: string;                             // Registered op_name or formula_name
+  target?: EntityRef;                       // Required iff requires_existing === true
+  id_hint?: TextRef | string | null;        // Advisory slug sanitized against IDENT_PATTERN &amp; keywords
+  size?: &quot;tiny&quot; | &quot;small&quot; | &quot;normal&quot; | &quot;large&quot;; // Domain-scaled size modifier
+  args: Record&lt;string, SlotValue&gt;;          // Omitted keys follow parameter's declared LoweringMode
+  rel: RelationSpec[];
+}
+
+export type IntentPlan =
+  | {
+      kind: &quot;commit&quot;;
+      ref: Record&lt;string, EntityRef | { abstain_ref: string }&gt;; // Key is stringified RefSpan index &quot;0&quot;, &quot;1&quot;...
+      steps: IntentStep[];                  // 1 &lt;= length &lt;= 8
+      group?: RelationSpec[];               // Optional cross-step relations (e.g., align / distribute)
+      objective?: {
+        sense: &quot;minimize&quot; | &quot;maximize&quot;;
+        port: [EntityRef, string];          // e.g., [{ s: 0 }, &quot;start&quot;] or [{ s: 0 }, &quot;duration&quot;]
+      } | null;
+    }
+  | {
+      kind: &quot;abstain&quot;;
+      reason: &quot;negated_or_unsupported&quot; | &quot;missing_required_input&quot; | &quot;unknown_operation&quot; | &quot;unresolved_reference&quot;;
+      detail?: string;
+    };
+</code></pre>
+<h3 id="43-deterministic-lowering-compiler-shared-domain-manifests">4.3 Deterministic Lowering Compiler &amp; Shared Domain Manifests</h3>
+<p>To avoid maintaining duplicate domain logic across Python and TypeScript, declarative domain metadata lives in <strong>shared JSON manifests (<code>domains/&lt;name&gt;/domain_spec.json</code>)</strong> loaded by both Python <code>src/nesy/</code> and TypeScript <code>web/packages/domains/</code>:</p>
+<ol>
+<li><strong>Parameter Modes (<code>LoweringMode</code>):</strong> Every parameter on an <code>@deterministic_op</code> declares one of:
+   * <code>required_literal</code> (must be supplied in <code>args</code>, e.g., <code>title</code>, <code>participants</code>, <code>color</code> on <code>set_color</code>),
+   * <code>default_literal(value)</code> (uses literal default when omitted, e.g., <code>color="blue"</code> on <code>draw_rect</code>),
+   * <code>symbolic_hinted(sort, default_hint?, unit?)</code> (creates a <code>SymbolicVar</code> when omitted; e.g., <code>r</code> with <code>default_hint=40</code> on <code>draw_circle</code>, scaled by <code>step.size</code>: <code>tiny=0.125</code> inside / <code>0.25</code> standalone, <code>small=0.25</code> inside / <code>0.5</code> standalone, <code>large=1.5</code>; explicit user dimensions in <code>args</code> suppress relative size preferences!),
+   * <code>symbolic_free(sort, weak_default_expr?)</code> (creates a <code>SymbolicVar</code>; e.g., <code>x, y</code> on <code>draw_rect</code> carry weak centering defaults <code>cx == canvas.cx</code>, <code>cy == canvas.cy</code> so an unpositioned <em>&ldquo;draw a box&rdquo;</em> pins cleanly to canvas center without false ambiguity!),
+   * <code>symbolic_auto_bool(default_hint=false)</code> (used for <code>requires_vp_signoff</code>: explicit <code>false</code> emits <code>signoff == False</code> which conflicts with <code>vp_policy</code> on <code>$120k</code>; <code>{ auto: true }</code> or omission declares a <code>bool</code> <code>SymbolicVar</code> with <code>default_hint=False</code> so <code>vp_policy</code> forces <code>True</code>!).</li>
+<li><strong>AST-Level Port Maps &amp; Ordered Multi-Step State:</strong>
+   * Each entity type defines ports as <strong>parsed AST templates</strong> (<code>draw_circle</code>: <code>left = BinOp(cx, Sub, r)</code>). Substituting <code>self.left</code> inside <code>2 * self.left</code> splices AST nodes (preserving exact precedence/parentheses), never raw string concatenation.
+   * Lowering walks <code>steps[0 .. k-1]</code> <strong>in order</strong>, maintaining a versioned symbol table of pre-turn entities (<code>EntityRef { e }</code>), intra-turn created entities (<code>EntityRef { s }</code>), cumulative translations (<code>move_shape</code> twice on the same rect or created line updates its live port expressions and emits intermediate canvas-bound axioms at <em>every</em> step, matching <code>DrawingDomain.plan_axioms</code>), and cancellations/additions (<code>cancel_event</code> removes the meeting from subsequent steps&rsquo; <code>NoOverlap</code> conflict set, while <code>block_window</code> adds it, matching <code>SchedulingDomain.plan_axioms</code>).</li>
+<li><strong>Complete Domain Relation &amp; Formula Coverage:</strong>
+   * <strong><code>drawing</code>:</strong> <code>right_of</code>, <code>left_of</code>, <code>above</code>, <code>below</code>, <code>inside</code> (containment <code>required</code>, centering <code>strong</code>, relative scale <code>strong</code> only when explicit dimensions are absent), <code>at_corner(v, h)</code>, <code>centered()</code>, <code>is_square()</code> (also triggered automatically by lexical entailment when span text is <code>"square"</code>), <code>shift(dir, amount)</code> (<code>left</code> -&gt; <code>dx = -amount, dy = 0</code>), <code>connect(from_ref, to_ref)</code> (4 endpoint equalities on <code>draw_line</code>), and <code>next_to(target)</code> (expands into <strong>2 explicit branch plans</strong>: Branch 1 <code>[req(self.left == target.right + layout.gap), strong(self.cy == target.cy)]</code> vs Branch 2 <code>[req(self.right == target.left - layout.gap), strong(self.cy == target.cy)]</code>—keeping secondary alignment <code>strong</code> inside each branch so a large shape near the bottom edge can still shift vertically!).
+   * <strong><code>scheduling</code>:</strong> Single working-day model (<code>day.start=540..1020</code>). Relations: <code>at(time_or_event)</code>, <code>end_by(time_or_event)</code> (<em>&ldquo;before noon&rdquo;</em> -&gt; <code>self.end &lt;= 720</code>), <code>start_after(time_or_event)</code> (<em>&ldquo;after X&rdquo;</em> -&gt; <code>self.start &gt;= X.end</code>), <code>start_at_end(event)</code> (<em>&ldquo;right/immediately after X&rdquo;</em> -&gt; <code>self.start == X.end</code>), <code>in_window(start_t, end_t)</code>, <code>morning()</code>, <code>afternoon()</code>. Default objective on <code>create_event</code> (when no conflicting objective is specified): <code>minimize([self, "start"])</code> (earliest feasible slot).
+   * <strong><code>engineering</code>:</strong> Separate <code>@formula_intent</code> entries (<code>size_hydraulic_cylinder</code>, <code>size_rotary_motor</code>) distinct from executable <code>configure_component</code>:<ul>
+<li><code>size_hydraulic_cylinder</code> accepts <code>{ force, pressure }</code> (or any 2 independent positive quantities among <code>force, pressure, bore, area</code>), declares positive <code>SymbolicVar</code>s with units, emits <code>area == force / pressure</code> and <code>force == pressure * pi * (bore / 2) ** 2</code>, routes to <code>sympy</code> (<code>ExactPolynomialSolver</code>), and lowers to <code>configure_component(component_type="hydraulic_cylinder", params_si={ bore_diameter_m: "$bore.si", piston_area_m2: "$area.si", force_n: "$force.si", pressure_pa: "$pressure.si" })</code>.</li>
+<li><code>approve_budget_allocation</code> preserves exact whole-cent <code>IsInteger(100 * amount)</code>, positivity, single-allocation cap, <code>vp_policy</code>, and whole-plan aggregate <code>total_remaining</code> across multiple allocations in one turn.</li>
+</ul>
+</li>
+<li><strong>Mandatory Span-Consumption &amp; Utterance-Aware Verification (<code>check_generated_plan</code>):</strong>
+   * Every <code>NumSpan</code> and <code>TimeSpan</code> tagged in the utterance must be referenced at least once in <code>IntentPlan</code> (unless <code>kind === "abstain"</code>), preventing silent omission or mis-binding of stated quantities across <em>all</em> domains (including budget amounts!).
+   * <code>EngineeringDomain.check_generated_plan</code> is ported in full as an independent SI sanity check on lowered plans.</li>
+</ol>
+<hr />
+<h2 id="5-three-tier-browser-cpu-inference-funnel">5. Three-Tier Browser-CPU Inference Funnel</h2>
+<h3 id="51-tier-0-full-span-deterministic-grammar-exact-protected-skeleton-cache-312-ms-0-llm-tokens">5.1 Tier 0: Full-Span Deterministic Grammar &amp; Exact Protected-Skeleton Cache (<code>3–12 ms</code>, 0 LLM Tokens)</h3>
+<ol>
+<li><strong>Full-Utterance PEG/Earley Grammar:</strong> Domain grammar rules match <strong>only if 100% of utterance tokens are consumed</strong> (leftover tokens like <code>"at 123"</code> in <code>"draw a circle at 123"</code> force an immediate fall-through to Tier 2, never a partial match!).</li>
+<li><strong>Exact Protected-Skeleton Cache (Zero Embedding Execution Hazard):</strong>
+   * <strong>Embeddings are NEVER used to authorize Tier-0 execution.</strong>
+   * Replacing typed spans in the utterance produces an <strong>Ordered Canonical Skeleton</strong> where <strong>all non-span tokens—including polarity (<code>not</code>, <code>no</code>, <code>without</code>, <code>don't</code>), directional/temporal prepositions (<code>left</code>, <code>right</code>, <code>above</code>, <code>below</code>, <code>before</code>, <code>after</code>, <code>inside</code>), quantifiers/comparatives (<code>at least</code>, <code>at most</code>, <code>up to</code>, <code>more than</code>, <code>twice</code>), ordinals (<code>first</code>, <code>second</code>, <code>last</code>), and argument slot order (<code>&lt;E0&gt; before &lt;E1&gt;</code> vs <code>&lt;E1&gt; before &lt;E0&gt;</code>)—are preserved verbatim</strong> (normalized only through a tiny audited synonym map such as <code>colour -&gt; color</code>, <code>oval -&gt; ellipse</code>).
+   * A cached <code>SkillMemory</code> template executes at Tier 0 <strong>iff</strong>:<ol>
+<li>Exact SHA-256 match on <code>(domain_name, domain_spec_version, canonical_skeleton, slot_type_signature)</code>,</li>
+<li>Unambiguous binding of every <code>&lt;REF_i&gt;</code> span via the deterministic Reference Resolver (if <code>&gt;= 2</code> candidates tie, Tier 0 yields to the Ambiguity Detector), and</li>
+<li>The bound <code>IntentPlan</code> passes <strong>Span-Consumption + <code>check_generated_plan</code> + Lowering + SolverHub + Sequential Savepoint Dry-Run</strong>.
+   * <strong>Write Policy:</strong> Only verified <strong>Tier-2</strong> (neural) turns write templates to <code>SkillMemory</code>; Tier-0 hits never overwrite or self-reinforce templates.</li>
+</ol>
+</li>
+</ol>
+<h3 id="52-tier-1-prompt-sizing-retrieval-policy-2-ms">5.2 Tier 1: Prompt Sizing &amp; Retrieval Policy (<code>&lt; 2 ms</code>)</h3>
+<ul>
+<li><strong>Zero Tool Pruning on Standard Domains (<code>&lt;= 12</code> ops + formulas):</strong> Built-in domains (<code>7</code>, <code>4</code>, and <code>4</code> entries) include <strong>100% of operations and formula intents</strong> in both prompt and GBNF grammar, eliminating missing-tool forced mis-commits (e.g., <code>"get rid of the circle"</code> always has <code>delete_shape</code> available!).</li>
+<li><strong>Large-Domain Retrieval (<code>&gt; 12</code> ops):</strong> Uses SQLite FTS5 BM25 (<code>+ optional 22M Int8 ONNX embedder</code> when <code>&gt; 25</code> ops) to retrieve <code>top_k = 8</code> tools, <strong>always keeping <code>abstain</code> enabled in GBNF</strong>. If the model emits <code>abstain(reason="unknown_operation")</code>, <code>SYM_W</code> automatically widens the tool set once before surfacing clarification.</li>
+<li><strong>Single-Token Symbolic Handles in Prompt &amp; Grammar:</strong> Entities in the prompt summary are assigned short single-token aliases (<code>@e0 = rect_1</code>, <code>@e1 = circle_1</code>) mapped back to real <code>entity_id</code>s before lowering. Even when <code>&gt; 8</code> entities exist and the prompt displays top-8 (recency + type/ordinal-pinned), <strong>all post-decode reference checks, coreference candidate checks, and domain axioms always run against the complete unpruned <code>WorldState</code></strong>.</li>
+</ul>
+<h3 id="53-tier-2-wllama-40-neural-worker-phase-gated-decoding-6501350-ms-laptop-p50">5.3 Tier 2: <code>wllama</code> 4.0 Neural Worker &amp; Phase-Gated Decoding (<code>650–1,350 ms</code> Laptop <code>p50</code>)</h3>
+<ol>
+<li><strong>Candidate Models (Actual Verified GGUF <code>Q4_K_M</code> Sizes):</strong>
+   * <strong>Default Desktop/Laptop Profile:</strong> Verifier-distilled <code>SmolLM2-360M-Instruct</code> (<code>Q4_K_M</code>, <strong>~271 MB</strong>) or <code>Gemma-3-270M-it</code> (<code>Q4_K_M</code>, <strong>~253 MB</strong>). <em>(Single unified multi-domain SFT checkpoint so zero runtime LoRA swapping is needed!)</em>
+   * <strong>Low-Memory / Mobile Profile:</strong> Verifier-distilled <code>SmolLM2-135M-Instruct</code> (<code>Q4_K_M</code>, <strong>~106 MB</strong>).
+   * <strong>Optional High-Capacity Desktop Opt-In:</strong> Verifier-distilled <code>Qwen3-0.6B</code> (<code>Q4_K_M</code> / <code>Q4_0</code>, <strong>~397–484 MB</strong>, thinking disabled via chat template).</li>
+<li><strong>Stock <code>@wllama/wllama@4.0.x</code> Baseline Path (Zero Custom C++ Required for Phase 4 MVP):</strong>
+   * Uses <code>wllama.createCompletion(prompt, { grammar, temp: 0, nPredict: 96, useCache: true })</code>.
+   * <strong>Persistent OPFS KV Prefix Slot:</strong> On first load of a domain, the static system + domain-manifest prefix (~200 tokens) is evaluated once and persisted to OPFS via <code>wllama</code>&rsquo;s <code>saveSlot</code> API, keyed by <code>(model_sha256, wllama_build_id, tokenizer_sha256, domain_spec_sha256, prefix_tokens_hash)</code>. Warm reloads restore the KV slot from OPFS in <code>&lt; 80 ms</code> without re-prefilling the 200-token prefix!</li>
+<li><strong>Optional <code>nesy-llama-wasm</code> Native Fast-Forward Extension (Benchmarked in Phase 0):</strong>
+   * Because stock <code>wllama</code> 4.0 hides per-step token masks, singleton-mask batched prefill is isolated as an <strong>optional ~60-line C++ patch</strong> to <code>wllama.cpp</code>:<ul>
+<li>Inspects the <strong>complete legal vocabulary</strong> after applying <code>llama_sampler_init_grammar</code> + UTF-8/EOG state (before greedy/top-k).</li>
+<li><strong>Only when <code>|legal_token_ids| === 1</code></strong> (avoiding BPE prefix collisions like <code>{</code> vs <code>{"</code>), buffers contiguous forced token IDs up to the next choice point or EOG, advances grammar and sampler state once per forced ID, and evaluates the run in one <code>llama_decode</code> batch.</li>
+<li>Gated strictly on <strong>100% token-legality and post-state semantic parity</strong> against scalar decoding (not float32 bit-identity across batch sizes), and retained only if Phase 0 measures <code>&gt;= 20%</code> wall-clock speedup on real GGUF builds.</li>
+</ul>
+</li>
+</ol>
+<hr />
+<h2 id="6-solver-routing-exactness-decidable-engines">6. Solver Routing, Exactness &amp; Decidable Engines</h2>
+<h3 id="61-static-solver-operator-capability-routing-table">6.1 Static Solver &amp; Operator Capability Routing Table</h3>
+<p>Every lowered <code>IntentPlan</code> or external <code>FormalPlan</code> is classified by a deterministic AST inspector before dispatch:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th><code>FormalPlan.solver</code></th>
+<th>Problem Fragment</th>
+<th>Browser Engine</th>
+<th><code>OPTIMAL</code> / <code>UNSAT</code> Proof Guarantee</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>direct</code></td>
+<td>Acyclic <code>var == expr</code> definitions, no objective (<code>hub.py:DirectBridge</code>)</td>
+<td><strong><code>DirectBridge</code> (<code>SYM_W</code>)</strong></td>
+<td>Exact evaluation; violated constraints checked in <code>ExactLinearVerifier</code> / <code>ExactDisjunctiveIntSolver</code> / <code>Z3</code> (<code>UNSAT</code> if proven contradictory, <code>ERROR</code> if satisfiable).</td>
+</tr>
+<tr>
+<td><code>kiwi</code></td>
+<td>Real variables, closed linear <code>==, &lt;=, &gt;=</code>, soft tiers + hints, no objective</td>
+<td><strong><code>KiwiBridge</code> + <code>ExactLinearVerifier</code> (<code>SYM_W</code>)</strong></td>
+<td>Kiwi float candidate checked at <code>tol=0</code>, else 3-way <code>_confirm_noise</code> in uncapped <code>BigInt</code> Simplex + Farkas/deletion-filtered <strong>inclusion-minimal</strong> core.</td>
+</tr>
+<tr>
+<td><code>ortools</code></td>
+<td>Integer variables, linear bounds/sums, <code>NoOverlap</code>, <code>AllDifferent</code>, reified bools, lexicographic tiers + objective (<code>&lt;= 30</code> disjunctions)</td>
+<td><strong><code>ExactDisjunctiveIntSolver</code> (<code>SOLVE_W</code>)</strong></td>
+<td><strong>100% exact <code>BigInt</code> branch-and-bound + difference/integer LP propagation:</strong> zero Big-M float leakage, certified unclamped <code>OPTIMAL</code>, deletion-filtered minimal integer <code>UNSAT</code> core.</td>
+</tr>
+<tr>
+<td><code>ortools</code> <em>(large)</em></td>
+<td>Integer linear MILP with <code>&gt; 30</code> disjunctions</td>
+<td><strong><code>HiGHSBridge</code> + Exact Verifier (<code>SOLVE_W</code>)</strong></td>
+<td><code>HiGHS</code> treated strictly as <strong>primal heuristic</strong>: rounded integers verified in exact <code>BigInt</code> on original clauses; reports <code>sat</code> (never <code>optimal</code> or <code>unsat</code> unless certified by <code>ExactDisjunctiveIntSolver</code> or <code>Z3</code>).</td>
+</tr>
+<tr>
+<td><code>sympy</code></td>
+<td>Univariate or triangular rational/polynomial systems (deg <code>&lt;= 6</code>, Bézout <code>&lt;= 16</code>), explicit <code>pi</code>, positive/interval guards</td>
+<td><strong><code>ExactPolynomialSolver</code> (<code>SYM_W</code>)</strong></td>
+<td>Non-zero pole guards + exact <code>BigInt</code> square-free GCD + global Cauchy bounds + <strong>exact Sturm root count</strong>: <code>0</code> roots -&gt; certified <code>UNSAT</code>; <code>&gt;= 2</code> roots -&gt; <code>ERROR</code> (matching <code>test_solver_review.py:61</code>); <code>1</code> root -&gt; <code>BigInt</code> bisection to exact <code>binary64</code> rounding.</td>
+</tr>
+<tr>
+<td><code>z3</code> <em>(linear/int)</em></td>
+<td>Linear real (incl. strict <code>&lt;</code>/<code>&gt;</code> via lexicographic <code>(c, k·ε)</code>), <code>Implies</code> over linear/bool atoms (e.g., <code>engineering</code> budget policies!)</td>
+<td><strong><code>ExactLinearVerifier</code> + Finite Bool Brancher (<code>SYM_W</code>)</strong></td>
+<td>Exact rational/integer case split (<code>&lt;= 16</code> boolean branches) with Farkas + deletion-filtered minimal core—<strong>zero <code>z3-wasm</code> needed for <code>engineering</code> budget rules!</strong></td>
+</tr>
+<tr>
+<td><code>z3</code> <em>(general SMT)</em></td>
+<td>Nonlinear variable products, <code>%</code> over variables, mixed real/int disjunctions (<code>&gt; 16</code> branches), unbounded nonlinear</td>
+<td><strong><code>Z3WasmBridge</code> (<code>SOLVE_W</code>)</strong></td>
+<td>Requires Tier A (<code>COOP</code>/<code>COEP</code> + 2 GB shared memory). Full <code>z3.Optimize</code> + <code>assert_and_track</code> minimal core. Fails closed with <code>SolveStatus.ERROR</code> on Tier B/C/D.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="62-key-exact-engine-contracts">6.2 Key Exact Engine Contracts</h3>
+<ol>
+<li><strong><code>ExactLinearVerifier</code> (<code>packages/solvers/src/exact_linear.ts</code>):</strong>
+   * Uses uncapped <code>BigInt</code> rationals (zero float fallback!). Guards against pathological inputs with <code>max_pivots = 2_000</code>, <code>max_coeff_bits = 16_384</code>, <code>max_ms = 50</code> (Bland&rsquo;s rule after degenerate pivot stall); hitting any budget returns <code>UNKNOWN</code> (falling back to <code>Z3WasmBridge</code> on Tier A or <code>SolveStatus.ERROR</code>).
+   * <strong>Certificate Check:</strong> Every <code>SAT</code> answer plugs exact rational coordinates into all original rows; every <code>UNSAT</code> answer verifies <code>y &gt;= 0, y^T A = 0, y^T b &lt; 0</code> in <code>BigInt</code>.
+   * <strong>Inclusion-Minimal Core:</strong> Deletion filtering operates on <strong>source clauses</strong> (keeping split <code>a &lt;= b &lt;= c</code> or <code>and</code> rows grouped, including variable bounds and domain axioms, excluding temporary near-box and soft rows), certifying a concrete <code>SAT</code> witness for <code>Core \ {c}</code> for every <code>c</code> in the final core.</li>
+<li><strong><code>ExactDisjunctiveIntSolver</code> (<code>packages/solvers/src/exact_disjunctive_int.ts</code>):</strong>
+   * Models <code>NoOverlap(s1, d1, s2, d2, gap)</code> directly as exact two-way branching <code>(s1 + d1 + gap &lt;= s2) ∨ (s2 + d2 + gap &lt;= s1)</code> in <code>BigInt</code> without Big-M relaxation scalars!
+   * Propagates bounds via exact integer Bellman-Ford (for unit/difference constraints <code>x - y &lt;= c</code>, solving scheduling feasibility in $O(V \cdot E)$ microseconds!) backed by exact <code>BigInt</code> Gomory/branch-and-bound when general linear sums appear (<code>total_remaining</code> budget or multi-resource sums).
+   * Certifies <code>OPTIMAL</code> by proving <code>objective &lt;= best - 1</code> (for minimize) is <code>UNSAT</code> over the unclamped model; extracts minimal cores (<code>[c_new_time, axiom:sync:free:workshop]</code>) via source-clause deletion filtering.</li>
+</ol>
+<hr />
+<h2 id="7-confidence-independent-ambiguity-detection-surgical-repair">7. Confidence-Independent Ambiguity Detection &amp; Surgical Repair</h2>
+<h3 id="71-ambiguity-detection-check_ambiguity-bool-default-false-matching-configpy37">7.1 Ambiguity Detection (<code>check_ambiguity: bool</code>, Default <code>false</code> Matching <code>config.py:37</code>)</h3>
+<p>When <code>check_ambiguity</code> is enabled, <code>nesy-web</code> never relies on uncalibrated small-model softmax thresholds to <em>suppress</em> ambiguity:</p>
+<ol>
+<li><strong>Deterministic Structural &amp; Referent Enumeration (Primary, Always Runs First):</strong>
+   * <strong>Referent Candidates:</strong> Before prompt pruning, <code>PRE</code> matches every <code>RefSpan</code> against the full <code>WorldState</code>. If a phrase (<code>"the blue rectangle"</code>, <code>"that shape"</code>) matches <code>k &gt;= 2</code> type-compatible entities without a unique ordinal or strict recency winner, all <code>k</code> referent bindings are enumerated.
+   * <strong>Underspecified Predicate Readings:</strong> Domain manifests declare multi-reading predicates (<code>next_to</code> -&gt; <code>[right_of, left_of]</code>).
+   * The Cartesian product of readings (capped at <code>MAX_READINGS = 8</code>; if <code>&gt; 8</code>, immediately reports clarification needed) produces concrete <code>IntentPlan</code> candidates <code>[P_1, ..., P_m]</code>.</li>
+<li><strong>Optional Additive Neural Suffix Fork (Secondary, Never Suppresses Step 1):</strong>
+   * At single-token <code>@e</code> / <code>@op</code> choice points, if the untempered/temperature-calibrated runner-up alternative exceeds <code>p2 &gt;= 0.20</code>, <code>LLM_W</code> restores the KV cache at that token index and <strong>re-decodes the full 10–25 token suffix</strong> under the GBNF grammar for that alternative, adding the resulting complete <code>IntentPlan</code> to the candidate set (if valid).</li>
+<li><strong>Exact Pairwise Equivalence &amp; Honest Reporting (<code>packages/core/src/equivalence.ts</code>):</strong>
+   * Every candidate <code>P_i</code> runs full lowering, solving, and sequential savepoint dry-run.
+   * Pairs <code>(P_1, P_i)</code> are compared using a 1:1 port of <code>src/nesy/loop/equivalence.py</code>:<ol>
+<li><code>_structure</code>: op count, canonical op names, existing target IDs, alpha-renamed new entity IDs, and validated literal/default leaves -&gt; <code>method: "structural"</code> (blocking).</li>
+<li>Effective specs <code>(E_1, E_i)</code>: hard rows + attained optimal objective + satisfied soft tiers (<code>strong &gt; medium &gt; weak &gt; hints</code>, recording ties as pins) + <strong>pinning free variables not marked <code>must_determine</code> to solver choice</strong>.</li>
+<li>Symbolic query <code>E_1 ∧ E_i ∧ ⋁(|arg_1 - arg_i| &gt; tol)</code> with <code>tol = 1e-9</code> relative (<code>equivalence.py:178</code>):<ul>
+<li>Linear/integer specs solved in <code>ExactLinearVerifier</code> / <code>ExactDisjunctiveIntSolver</code>: returns <code>lp-proof</code> (or <code>lp-pinned</code> if free vars were pinned; both non-blocking) on <code>UNSAT</code>, and <code>concrete</code> / <code>lp-witness</code> (blocking, with concrete witness values) on <code>SAT</code>.</li>
+<li>General SMT specs solved in <code>Z3WasmBridge</code> (Tier A): returns <code>z3-proof</code>, <code>z3-pinned</code>, or <code>z3-witness</code>.</li>
+<li>Undecided symbolic check: compares computed concrete arguments at <code>1e-9</code> relative (<code>method: "concrete"</code>, blocking if different; <code>method: "inconclusive"</code> only if no second candidate could be verified).</li>
+</ul>
+</li>
+</ol>
+</li>
+</ol>
+<h3 id="72-post-grammar-verification-bounded-repair-max_retries-1-default-on-cpu">7.2 Post-Grammar Verification &amp; Bounded Repair (<code>max_retries = 1</code> Default on CPU)</h3>
+<ul>
+<li>Even with dynamic GBNF, <code>REFERENCE</code> (e.g., entity type mismatch: <code>move_event</code> targeting a <code>busy</code> block), <code>UNITS</code>, <code>UNSAT</code>, and <code>PRECONDITION</code> / Span-Consumption failures remain reachable and produce full <code>VerificationFeedback</code> with source-mapped provenance (<code>ConflictClause[]</code>).</li>
+<li><strong>Repair Policy:</strong></li>
+<li>If <code>UNSAT</code> involves <strong>only</strong> single-reading explicit user numbers conflicting with hard domain axioms (e.g., <code>"approve $900k"</code> vs <code>remaining_budget</code>, or <code>"3 hour offsite before 11"</code> in a day starting at <code>09:00</code>), skip futile LLM retries and return the exact minimal core immediately.</li>
+<li>If <code>UNSAT</code>, <code>REFERENCE</code>, or <code>PRECONDITION</code> involves a model-chosen referent, predicate, or unconsumed span, run <code>1</code> repair pass reusing the pinned system KV prefix, appending compact feedback (<code>&lt;= 60</code> tokens), and banning only the exact failed <code>(op, target, pred)</code> tuple—leaving the same referent with a corrected predicate/parameter reachable.</li>
+</ul>
+<hr />
+<h2 id="8-bidirectional-direct-manipulation-imperative-default-opt-in-persistent-edges">8. Bidirectional Direct Manipulation (Imperative Default + Opt-In Persistent Edges)</h2>
+<ol>
+<li><strong>Default Imperative Semantics (<code>lifetime: "turn"</code>, 100% <code>nesy</code> v0.1 Parity):</strong>
+   * By default, solved coordinates commit as static entity attributes (<code>rect_1</code>, <code>circle_1</code>). Dragging <code>rect_1</code> later translates <strong>only</strong> <code>rect_1</code>, keeping command-tape replay identical to Python <code>nesy</code>.</li>
+<li><strong>Opt-In Persistent Relations (<code>lifetime: "persistent"</code>, via <code>"keep attached"</code> or UI Pin Toggle):</strong>
+   * Stored in SQLite <code>persistent_edges(edge_id, domain, source_id, target_id, pred, args_json, strength)</code>. Deleting either endpoint cascades edge deletion; adding an edge runs acyclicity/feasibility verification before commit.
+   * <strong>Drag Preview (<code>pointerdown</code> → <code>rAF</code>-coalesced <code>pointermove</code>):</strong> <code>SYM_W</code> builds a warm <code>Kiwi</code> solver over the connected component, <strong>locks all shape size parameters (<code>width, height, r, rx, ry</code>) as <code>required</code> equalities</strong> (unless dragging an explicit resize handle, so translating <code>rect_1</code> can never shrink <code>circle_1</code>!), and solves pointer deltas in <code>&lt; 0.3 ms</code>.
+   * <strong>Atomic Pointer-Up Commit:</strong> <code>pointerup</code> queues a serialized turn on <code>QUEUE</code> checking <code>state_rev</code>, solves exact rational positions via <code>ExactLinearVerifier</code>, runs sequential domain preconditions on <strong>every</strong> affected shape, and commits <strong>one atomic transaction recording a concrete <code>move_shape</code> command per moved entity</strong> (discarding the preview cleanly if any precondition or canvas bound fails).</li>
+</ol>
+<hr />
+<h2 id="9-verifier-gated-distillation-pipeline-oracle-sound-supervision">9. Verifier-Gated Distillation Pipeline (Oracle-Sound Supervision)</h2>
+<p>Using <code>verify_only()</code> alone accepts consistent plans that violate user intent (e.g., wrong sizing inputs or extra operations, cf. <code>tests/test_engineering_generated_sizing.py:72</code>). <code>distillation/</code> enforces a <strong>four-gate oracle</strong>:</p>
+<ol>
+<li><strong>Procedural Ground-Truth Synthesis (Python on Apple Silicon):</strong> Sample diverse multi-turn <code>WorldState</code>s + target <code>(IntentPlan_gt, FormalPlan_gt)</code> pairs programmatically across <code>drawing</code>, <code>scheduling</code>, <code>engineering</code>, and synthetic custom domains—including multi-op sequences, ordinals, affine ratios, <strong>labelled multi-reading ambiguous prompts</strong> (retaining the full set of valid target plans), and <strong>negated/unsupported <code>abstain</code> prompts</strong> (<code>"Do not size..."</code>, <code>"up to 50 kN with seal friction"</code>).</li>
+<li><strong>Teacher Realization &amp; Round-Trip Consistency (<code>Qwen3-30B-A3B-4bit</code>):</strong> Teacher renders diverse natural-language utterances for <code>IntentPlan_gt</code>, then <strong>blindly re-parses</strong> <code>(WorldState, Utterance) -&gt; IntentPlan_teacher</code> without seeing <code>IntentPlan_gt</code>.</li>
+<li><strong>Full Utterance-Aware &amp; Equivalence Gate:</strong> Accept <code>(WorldState, Utterance, IntentPlan_gt)</code> <strong>iff</strong>:
+   * <code>SpanPreTagger</code> + Span-Consumption check pass,
+   * <code>Orchestrator</code> verification + <strong><code>domain.check_generated_plan()</code></strong> + sequential savepoint dry-run pass, AND
+   * Python <code>EquivalenceChecker</code> proves <code>FormalPlan(IntentPlan_teacher) ≡ FormalPlan_gt</code> (<code>z3-proof</code> / <code>z3-pinned</code>)!</li>
+<li><strong>Calibration-Preserving Training &amp; Stratified Holdout:</strong>
+   * Train <code>SmolLM2-360M-Instruct</code> and <code>SmolLM2-135M-Instruct</code> via MLX LoRA SFT (avoiding aggressive margin-collapsing DPO on ambiguous prompts; ambiguous examples train with soft multi-target cross-entropy over valid readings so choice-point probabilities stay calibrated!).
+   * Hold out <strong>entire canonical utterance skeletons</strong>, unseen world topologies, and minimal-pair antonym/polarity flips (<code>left</code>/<code>right</code>, <code>before</code>/<code>after</code>, <code>with</code>/<code>without</code>, <code>at least</code>/<code>at most</code>).</li>
+</ol>
+<hr />
+<h2 id="10-monorepo-structure">10. Monorepo Structure</h2>
+<pre><code class="language-text">research/
+├── domains_spec/                     # Shared declarative JSON manifests (ports, relations, param modes)
+│   ├── drawing.spec.json
+│   ├── scheduling.spec.json
+│   └── engineering.spec.json
+├── scripts/
+│   ├── export_unit_manifest.py       # Exports exact Fraction unit table + pi from Pint to JSON
+│   └── export_golden_parity.py       # Generates cross-language parity &amp; negative/edge fixtures
+├── src/nesy/                         # Existing Python engine (Reference Oracle + MCP + CLI)
+│   └── core/
+│       ├── intent_schemas.py         # Python reference IntentPlan + SpanTable schemas
+│       └── lowering.py               # Python reference IntentPlan -&gt; FormalPlan compiler
+├── tests/
+│   ├── ...                           # Existing 425 Python tests (must stay 100% green)
+│   └── golden_parity/                # Shared JSON fixtures (AST, units, lowering, cores, multi-turn, adversarial)
+├── distillation/                     # Offline M5 Ultra trajectory synthesis, 4-gate oracle, MLX SFT -&gt; GGUF
+└── web/                              # Browser-CPU TypeScript + WASM workspace (pnpm + Vite)
+    ├── packages/
+    │   ├── core/                     # Strict JSON validator, SpanPreTagger, AST sandbox, BigInt Rational, Units, Lowering, Equivalence
+    │   ├── solvers/                  # DirectBridge, KiwiBridge, ExactLinearVerifier, ExactDisjunctiveIntSolver, ExactPolynomialSolver, HiGHS/Z3 Workers
+    │   ├── state/                    # sqlite-wasm (opfs-sahpool) WorldState + Web Locks/BroadcastChannel + Protected-Skeleton SkillMemory
+    │   ├── neural/                   # Tier-0 Full-Span PEG, wllama 4.0 Worker, OPFS Slot Cache, Dynamic GBNF
+    │   ├── domains/                  # TS runtime handlers + preconditions bound to ../../domains_spec/*.json
+    │   └── app/                      # Browser UI: Canvas/Schedule/Sizing + Constraint Inspector + Capability/Durability HUD
+    └── e2e/                          # Vitest differential oracle suite + Playwright isolated/non-isolated/multi-tab tests
+</code></pre>
+<hr />
+<h2 id="11-reconciled-performance-memory-budgets-subject-to-phase-0">11. Reconciled Performance &amp; Memory Budgets (Subject to Phase 0)</h2>
+<p>Arithmetic below is reconciled directly against <code>150–350 tok/s</code> laptop WASM SIMD prefill (<code>45–110 tok/s</code> mobile/1T) and <code>25–50 tok/s</code> laptop decode (<code>10–22 tok/s</code> mobile/1T), assuming ~80 dynamic prompt delta tokens (with system/ops restored from OPFS KV slot) and ~25–35 <code>IntentPlan</code> output tokens:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Laptop CPU (Tier A, 4–6T SIMD)</th>
+<th>Mobile / Header-Free 1T (Tier B/C)</th>
+<th>Hard CI Ceiling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Initial JS + Core WASM (<code>app</code> + <code>core</code> + <code>kiwi</code> + <code>sqlite-wasm</code> + <code>wllama.wasm</code>)</td>
+<td>~2.3 MB gzipped</td>
+<td>~2.3 MB gzipped</td>
+<td><code>&lt;= 3.8 MB</code> gzipped</td>
+</tr>
+<tr>
+<td>Lazy Solver WASM (<code>highs.wasm</code> ~1.5 MB; <code>z3</code> ~15 MB Tier-A only)</td>
+<td>0 MB on boot (loaded on demand)</td>
+<td>0 MB on boot (<code>z3</code> disabled if &lt; 2 GB)</td>
+<td><code>&lt;= 2.0 MB</code> non-Z3</td>
+</tr>
+<tr>
+<td>Distilled GGUF Model Download (cached in OPFS)</td>
+<td><strong>271 MB</strong> (<code>SmolLM2-360M Q4_K_M</code>)</td>
+<td><strong>106 MB</strong> (<code>SmolLM2-135M Q4_K_M</code>)</td>
+<td><code>&lt;= 300 MB</code> default</td>
+</tr>
+<tr>
+<td>Warm Page Reload (OPFS model mmap/read + saved KV slot load)</td>
+<td><code>p50</code> ~450 ms / <code>p95</code> ~900 ms</td>
+<td><code>p50</code> ~1.1 s / <code>p95</code> ~2.2 s</td>
+<td><code>&lt;= 2,500 ms</code> (<code>p95</code>)</td>
+</tr>
+<tr>
+<td><strong>Tier-0 Turn Latency</strong> (full-span PEG or protected skeleton + exact solve + OPFS commit)</td>
+<td><code>p50</code> <strong>6 ms</strong> / <code>p95</code> <strong>18 ms</strong></td>
+<td><code>p50</code> <strong>14 ms</strong> / <code>p95</code> <strong>35 ms</strong></td>
+<td><code>&lt;= 50 ms</code> (<code>p95</code>)</td>
+</tr>
+<tr>
+<td><strong>Tier-2 Turn Latency</strong> (<code>~80</code> delta prefill + <code>~30</code> GBNF decode + exact solve + OPFS commit)</td>
+<td><code>p50</code> <strong>850 ms</strong> / <code>p95</code> <strong>1,450 ms</strong></td>
+<td><code>p50</code> <strong>2,100 ms</strong> / <code>p95</code> <strong>3,800 ms</strong></td>
+<td><code>&lt;= 1,800 ms</code> desktop <code>p95</code></td>
+</tr>
+<tr>
+<td>Direct-Manipulation Frame (<code>Kiwi</code> warm preview, sizes locked)</td>
+<td><code>&lt; 0.3 ms</code></td>
+<td><code>&lt; 0.8 ms</code></td>
+<td><code>&lt;= 2.0 ms</code></td>
+</tr>
+<tr>
+<td><strong>Peak Tab RSS</strong> (model load staging + WASM heaps + KV + SQLite + solver worker)</td>
+<td>~480 MB</td>
+<td>~260 MB (<code>135M</code> profile)</td>
+<td><code>&lt;= 650 MB</code> desktop / <code>420 MB</code> mobile</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="12-phased-implementation-roadmap-semantic-verification-gates">12. Phased Implementation Roadmap &amp; Semantic Verification Gates</h2>
+<ul>
+<li><strong>Phase 0 — Browser Runtime &amp; Throughput Micro-Benchmark (<code>web/bench-phase0/</code>)</strong> <em>(New Prerequisite)</em></li>
+<li>Measure real <code>p50</code>/<code>p95</code> prefill, GBNF decode, OPFS <code>saveSlot</code>/<code>loadSlot</code>, peak RSS, and <code>opfs-sahpool</code> commit latency on <code>SmolLM2-135M</code>, <code>Gemma-3-270M</code>, and <code>SmolLM2-360M</code> across Desktop Chrome/Safari/Firefox (Tier A &amp; Tier C) and real iOS Safari / Android Chrome devices. Benchmark optional <code>nesy-llama-wasm</code> singleton-mask batching vs. stock <code>wllama@4.0</code>.</li>
+<li><strong>Gate 0:</strong> Lock model profile per tier, confirm peak RSS stays within mobile Safari limits without tab eviction, and freeze empirically measured latency budgets before writing production neural glue.</li>
+<li><strong>Phase 1 — Shared Domain Specs, Unit Manifest Export &amp; Python Reference Lowering</strong></li>
+<li>Implement <code>scripts/export_unit_manifest.py</code>, <code>domains_spec/*.spec.json</code>, and Python <code>src/nesy/core/{intent_schemas,lowering}.py</code> (<code>SpanPreTagger</code>, <code>IntentPlan -&gt; FormalPlan</code>, Span-Consumption check, multi-op sequential <code>plan_axioms</code>). Export 350+ positive, boundary, multi-op, ambiguous, and adversarial/rejected fixtures to <code>tests/golden_parity/</code>.</li>
+<li><strong>Gate 1:</strong> All 422+ existing Python tests stay green; 100% of canonical and regression tests across <code>drawing</code>, <code>scheduling</code>, <code>engineering</code>, and <code>ShelfDomain</code> pass through <code>IntentPlan -&gt; FormalPlan</code> in Python (<code>ruff</code> + <code>pyright</code> clean).</li>
+<li><strong>Phase 2 — TypeScript Core, <code>BigInt</code> Exactness &amp; Browser Decidable Solver Suite</strong></li>
+<li>Implement <code>assertStrictFiniteJson</code>, <code>ast_sandbox.ts</code> (with AST-fuzzer differential tests against Python <code>ast.parse</code>), <code>ExactRational</code> (Python-identical literal &amp; folding rules), <code>units.ts</code> (consuming exported manifest), <code>DirectBridge</code>, <code>KiwiBridge</code>, <code>ExactLinearVerifier</code>, <code>ExactDisjunctiveIntSolver</code>, <code>ExactPolynomialSolver</code>, plus <code>SOLVE_W</code> watchdog &amp; Tier-A lazy <code>Z3WasmBridge</code>.</li>
+<li><strong>Gate 2 (Semantic Differential Oracle):</strong> Zero <code>eval</code>/<code>Function</code> across <code>web/</code>. Across all 350+ <code>golden_parity</code> vectors:<ol>
+<li><strong>Zero</strong> false <code>SAT</code> or false <code>UNSAT</code> vs. Python Z3 oracle;</li>
+<li>Exact match on <code>SolveStatus</code>, integers, booleans, certified objective values, and unique real bindings within <code>1e-12</code> (on tied optima, verify identical soft-tier objective vector + satisfaction of Python effective spec);</li>
+<li>Every returned <code>UNSAT</code> core is independently verified by Python Z3 to be <strong>unsatisfiable</strong> and <strong>inclusion-minimal</strong> (dropping each clause individually is <code>SAT</code>).</li>
+</ol>
+</li>
+<li><strong>Phase 3 — <code>sqlite-wasm</code> (<code>opfs-sahpool</code>) State, Multi-Tab Locking, Domains &amp; Tier-0 Engine</strong></li>
+<li>Implement <code>SYM_W</code> serialized Turn Queue, <code>state_rev</code> concurrency + <code>SAVEPOINT</code> sequential dry-runs, Web Locks + <code>BroadcastChannel</code> multi-tab proxy, <code>drawing</code>/<code>scheduling</code>/<code>engineering</code> TS plugins, Tier-0 full-span PEG + protected-skeleton cache, structural/referent <code>EquivalenceChecker</code>, and opt-in persistent-edge drag controller.</li>
+<li><strong>Gate 3:</strong> Playwright multi-tab, crash/rollback, stale-snapshot race (concurrent drag + async turn), header-free (<code>COOP</code>/<code>COEP</code> off), and antonym/polarity cache-safety suites pass 100% in Chromium, Firefox, and WebKit.</li>
+<li><strong>Phase 4 — <code>wllama</code> 4.0 Integration, Dynamic GBNF &amp; Suffix-Fork Ambiguity</strong></li>
+<li>Wire <code>LLM_W</code> (<code>wllama</code> 4.0, OPFS GGUF + KV slot persistence, single-token <code>@e</code>/<code>@op</code> GBNF compiler, <code>abstain</code> handling, tool-widening fallback, and additive suffix re-decode on narrow choice margins).</li>
+<li><strong>Gate 4:</strong> 100% GBNF rejection of out-of-scope entities/ops/malformed spans; deterministic fallback from Tier A to Tier C when <code>COOP</code>/<code>COEP</code> headers are stripped; ambiguity recall on labelled ambiguous benchmark matches or exceeds Python 2-sample baseline.</li>
+<li><strong>Phase 5 — Four-Gate Distillation (<code>distillation/</code>) &amp; Stratified End-to-End Release Gate</strong></li>
+<li>Synthesize and 4-gate verify 50k trajectories on Apple Silicon, train <code>SmolLM2-360M</code> and <code>SmolLM2-135M</code> SFT models, export <code>Q4_K_M</code> GGUF, and run live E2E browser benchmarks across desktop + real mobile devices.</li>
+<li><strong>Gate 5 (Stratified Safety &amp; Accuracy):</strong> Report collected/passed/skipped counts, build/model SHA-256s, and capability tier separately:<ul>
+<li><strong>Verifier Soundness:</strong> <code>0.0%</code> false-SAT, <code>0.0%</code> false-UNSAT, <code>0.0%</code> partial state commits.</li>
+<li><strong>Wrong-Commit Ceiling:</strong> <code>&lt;= 0.5%</code> verified-but-wrong-intent commits on held-out skeletons and antonym/negation minimal pairs (strictly separated from clean <code>abstain</code> / clarification rate!).</li>
+<li><strong>End-to-End Task Success:</strong> <code>&gt;= 95%</code> exact post-state equivalence on held-out multi-turn benchmarks within Phase-0/Section-11 latency and peak-RSS ceilings.</li>
+</ul>
+</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="phase5-eval-report.html"><small>← Previous</small><strong>Phase 5 Evaluation</strong></a>
+      <a class="next" href="browser-cpu-plan-review.html"><small>Next →</small><strong>Plan Review</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>BROWSER_CPU_ARCHITECTURE_PLAN.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/BROWSER_CPU_ARCHITECTURE_PLAN.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#0-revision-2-changelog-audit-resolution-summary">0. Revision 2 Changelog (Audit Resolution Summary)</a></li><li class="lvl-2"><a href="#1-objective-scope-physical-envelopes">1. Objective, Scope &amp; Physical Envelopes</a></li><li class="lvl-2"><a href="#2-preserved-invariants-explicit-capability-contracts">2. Preserved Invariants &amp; Explicit Capability Contracts</a></li><li class="lvl-2"><a href="#3-worker-topology-capability-matrix-opfs-concurrency">3. Worker Topology, Capability Matrix &amp; OPFS Concurrency</a></li><li class="lvl-3"><a href="#31-deployment-capability-fallback-matrix-probed-at-worker-startup">3.1 Deployment Capability &amp; Fallback Matrix (Probed at Worker Startup)</a></li><li class="lvl-3"><a href="#32-sqlite-wasm-persistence-multi-tab-locking-crash-recovery">3.2 sqlite-wasm Persistence, Multi-Tab Locking &amp; Crash Recovery</a></li><li class="lvl-2"><a href="#4-two-tier-intermediate-representation-intentplan-formalplan">4. Two-Tier Intermediate Representation (IntentPlan → FormalPlan)</a></li><li class="lvl-3"><a href="#41-lexical-span-pre-tagger-pre-05-ms">4.1 Lexical Span Pre-Tagger (PRE, &lt; 0.5 ms)</a></li><li class="lvl-3"><a href="#42-complete-intentplan-schema-packagescoresrcintent_schemats">4.2 Complete IntentPlan Schema (packages/core/src/intent_schema.ts)</a></li><li class="lvl-3"><a href="#43-deterministic-lowering-compiler-shared-domain-manifests">4.3 Deterministic Lowering Compiler &amp; Shared Domain Manifests</a></li><li class="lvl-2"><a href="#5-three-tier-browser-cpu-inference-funnel">5. Three-Tier Browser-CPU Inference Funnel</a></li><li class="lvl-3"><a href="#51-tier-0-full-span-deterministic-grammar-exact-protected-skeleton-cache-312-ms-0-llm-tokens">5.1 Tier 0: Full-Span Deterministic Grammar &amp; Exact Protected-Skeleton Cache (3–12 ms, 0 LLM Tokens)</a></li><li class="lvl-3"><a href="#52-tier-1-prompt-sizing-retrieval-policy-2-ms">5.2 Tier 1: Prompt Sizing &amp; Retrieval Policy (&lt; 2 ms)</a></li><li class="lvl-3"><a href="#53-tier-2-wllama-40-neural-worker-phase-gated-decoding-6501350-ms-laptop-p50">5.3 Tier 2: wllama 4.0 Neural Worker &amp; Phase-Gated Decoding (650–1,350 ms Laptop p50)</a></li><li class="lvl-2"><a href="#6-solver-routing-exactness-decidable-engines">6. Solver Routing, Exactness &amp; Decidable Engines</a></li><li class="lvl-3"><a href="#61-static-solver-operator-capability-routing-table">6.1 Static Solver &amp; Operator Capability Routing Table</a></li><li class="lvl-3"><a href="#62-key-exact-engine-contracts">6.2 Key Exact Engine Contracts</a></li><li class="lvl-2"><a href="#7-confidence-independent-ambiguity-detection-surgical-repair">7. Confidence-Independent Ambiguity Detection &amp; Surgical Repair</a></li><li class="lvl-3"><a href="#71-ambiguity-detection-check_ambiguity-bool-default-false-matching-configpy37">7.1 Ambiguity Detection (check_ambiguity: bool, Default false Matching config.py:37)</a></li><li class="lvl-3"><a href="#72-post-grammar-verification-bounded-repair-max_retries-1-default-on-cpu">7.2 Post-Grammar Verification &amp; Bounded Repair (max_retries = 1 Default on CPU)</a></li><li class="lvl-2"><a href="#8-bidirectional-direct-manipulation-imperative-default-opt-in-persistent-edges">8. Bidirectional Direct Manipulation (Imperative Default + Opt-In Persistent Edges)</a></li><li class="lvl-2"><a href="#9-verifier-gated-distillation-pipeline-oracle-sound-supervision">9. Verifier-Gated Distillation Pipeline (Oracle-Sound Supervision)</a></li><li class="lvl-2"><a href="#10-monorepo-structure">10. Monorepo Structure</a></li><li class="lvl-2"><a href="#11-reconciled-performance-memory-budgets-subject-to-phase-0">11. Reconciled Performance &amp; Memory Budgets (Subject to Phase 0)</a></li><li class="lvl-2"><a href="#12-phased-implementation-roadmap-semantic-verification-gates">12. Phased Implementation Roadmap &amp; Semantic Verification Gates</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>

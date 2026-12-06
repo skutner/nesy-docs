@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Review of BROWSER_CPU_ARCHITECTURE_PLAN.md against src/nesy, docs and tests — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link active" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="review-of-browser_cpu_architecture_planmd-against-srcnesy-docs-and-tests">Review of <code>BROWSER_CPU_ARCHITECTURE_PLAN.md</code> against <code>src/nesy</code>, <code>docs</code> and <code>tests</code></h1>
+<p>Reviewed: the uncommitted working tree as of 2026-12-06. <code>L123</code> means a line of <code>BROWSER_CPU_ARCHITECTURE_PLAN.md</code>. Evidence labels: <strong>[O]</strong> the reviewer read the file or ran the command, <strong>[D]</strong> a delegated extraction or web lookup that was spot-checked, <strong>[I]</strong> inferred. No code or plan text was changed and no test suite was run.</p>
+<h2 id="verdict">Verdict</h2>
+<p>Do not start Phase 2 on this draft. Keeping <code>FormalPlan</code> as the verification target is sound: every lowered plan still passes the existing sandbox, solver and re-verification checks. Four things block it:</p>
+<ol>
+<li>The plan replaces three v0.1 detectors of consistent-but-wrong plans with mechanisms that have no detector (C1, C2).</li>
+<li>HiGHS cannot return <code>optimal</code> or <code>unsat</code> with proof (C3), and the exact verifier has no overflow rule (M2).</li>
+<li><code>IntentPlan</code> cannot encode the canonical scheduling turn (M1).</li>
+<li>Phase 4 depends on wllama calls that were removed, and the latency budget contradicts the plan&rsquo;s own throughput figures by 2-4x (M5, M6).</li>
+</ol>
+<h2 id="critical">Critical</h2>
+<h3 id="c1-the-ambiguity-guarantee-is-replaced-by-heuristics-with-a-blind-band-l246-258">C1. The ambiguity guarantee is replaced by heuristics with a blind band (L246-258)</h3>
+<p>v0.1, when <code>check_ambiguity</code> is on (it defaults to off, <code>config.py:37</code> [O]), generates a second plan at temperature 0.4 and compares the two in Z3. <code>z3-proof</code> means no pair of models can disagree (<code>equivalence.py:1-18</code>, <code>orchestrator.py:260-269</code>, <code>docs/04:60-67</code> [O]). The replacement fails in six places:</p>
+<ul>
+<li><strong>Top-2 substitution without re-decoding (L258).</strong> The suffix was decoded conditional on top-1. Forking <code>draw_circle</code> to <code>draw_ellipse</code> leaves <code>r</code> where <code>rx, ry</code> are required. Forking the <code>ref</code> value leaves the later <code>rel</code> target naming the old entity. The fork fails lowering and reads as &ldquo;not ambiguous&rdquo;. [I]</li>
+<li><strong>Thresholds.</strong> <code>p2 &gt;= 0.25 and p1 - p2 &lt; 0.20</code> commits silently at (0.62, 0.38). [O, arithmetic]</li>
+<li><strong>Token-level top-2.</strong> <code>rect_1</code> and <code>rect_12</code> share their first tokens, so the first-token margin says nothing about which entity. [I]</li>
+<li><strong>Mislabelled method.</strong> Branch equivalence compares two solver-chosen points at 1e-6 and calls it <code>z3-witness</code> (L253). That is v0.1&rsquo;s <code>concrete</code> method, and v0.1&rsquo;s tolerance is 1e-9 relative (<code>equivalence.py:178</code> [O]).</li>
+<li><strong>DOF probe (L254).</strong> It blocks on any unpinned variable. v0.1 reports that as <code>z3-pinned</code>, which does not block (<code>docs/04:63</code> [O]). &ldquo;draw a box&rdquo; would ask a question every time unless the template adds the weak centre default the offline rule has (<code>drawing/offline.py:225-228</code> [O]).</li>
+<li><strong>Z3 dependency.</strong> <code>EquivalenceChecker</code> is Z3 end to end (<code>equivalence.py:29</code>, <code>183-205</code> [O]), so running it on forks loads z3-wasm on every low-margin turn.</li>
+</ul>
+<p>Spec edits:</p>
+<ol>
+<li>Detect structurally first. Each plugin declares the readings of its under-specified phrases: &ldquo;next to&rdquo;, &ldquo;before <clock>&rdquo; as finish or start, &ldquo;after X&rdquo; contiguous or not. The detector enumerates readings times type-compatible referents (cap 8), lowers and solves each, and reports ambiguity when post-states differ, whatever the logits say.</li>
+<li>Margins may add forks and never suppress one. A fork re-decodes the suffix from the forked token. Probabilities are per alternative, using single-token aliases for entities, ops and predicates.</li>
+<li>Keep method names honest: <code>concrete</code> at 1e-9 relative for point comparisons, and a new <code>lp-proof</code> only when the exact LP shows the arguments cannot differ over both effective specs.</li>
+<li>An unpinned variable stays non-blocking unless the template marks it <code>must_determine</code>.</li>
+<li>Add a gate: recall on a labelled ambiguous set, measured against the Python two-sample detector.</li>
+</ol>
+<h3 id="c2-closed-enumerations-pruning-and-tier-0-turn-detectable-errors-into-verified-wrong-commits-l194-l198-199-l212-214-l261">C2. Closed enumerations, pruning and Tier-0 turn detectable errors into verified wrong commits (L194, L198-199, L212-214, L261)</h3>
+<p>In v0.1 a wrong op, entity or argument is a REFERENCE failure that gets repaired (<code>orchestrator.py:672-771</code> [O]). All ops are shown (<code>top_k_tools=8</code>, <code>config.py:38</code>; the domains have 7, 4 and 2 ops [O]). Stored skills are prompt examples (<code>orchestrator.py:408-418</code> [O]). Only the mock backend replays one, on an exact normalized intent, and it still goes through full verification (<code>mock_backend.py:281-283</code> [O]).</p>
+<p>Failure cases under the plan:</p>
+<ul>
+<li><strong>Pruned op.</strong> &ldquo;get rid of the circle&rdquo; contains none of <code>delete_shape</code>&rsquo;s tags (<code>drawing/plugin.py:232</code> [O]), while &ldquo;circle&rdquo; is a tag of <code>draw_circle</code>. If <code>delete_shape</code> misses the top 3 (L198), the grammar forces another op, it solves, and it commits. [I]</li>
+<li><strong>Antonym cache hit.</strong> &ldquo;draw a circle on its left&rdquo; against a cached &ldquo;&hellip; on its right&rdquo; at cosine 0.94 or more lowers <code>right_of</code> and commits. If the browser stores committed turns as v0.1 does (<code>orchestrator.py:1097-1105</code>, overwriting on a hit at <code>skill_memory.py:293-305</code> [O]), the error becomes an exact match for the new utterance. [I]</li>
+<li><strong>No way to decline.</strong> &ldquo;Do not size a hydraulic cylinder for 50 kN at 3000 psi&rdquo;, &ldquo;&hellip; for up to 50 kN &hellip;&rdquo;, &ldquo;&hellip; with seal friction&rdquo; (<code>tests/test_engineering_generated_sizing.py:170-179</code> [O]). v0.1 commits whatever plan the model wrote for these, because its intent check declines to judge them (<code>engineering/plugin.py:100-101</code> [O]). A grammar whose only alternatives are formula ops removes the model&rsquo;s one way to decline.</li>
+<li><strong>Mistyped quantity.</strong> &ldquo;size a hydraulic cylinder to deliver 50 kN at 3000 psi&rdquo; with the force typed as 5: v0.1 rejects it because the solved bore does not match the stated inputs (<code>engineering/plugin.py:259-311</code> [O]). The plan has no equivalent. Budget amounts are unchecked in both.</li>
+<li><strong>Mock rules as production.</strong> &ldquo;draw a circle at 123&rdquo; matches the offline regex and commits a centred circle (<code>drawing/offline.py:211-228</code>, <code>tests/test_deep_audit_fixes.py:973-974</code> [O]). That is fine for a mock and a wrong commit as a Tier-0 rule.</li>
+</ul>
+<p>Spec edits:</p>
+<ol>
+<li>Every enumeration has an abstain alternative (<code>op: "none"</code>, <code>ref: "other"</code>) that ends in a clarification. Show all ops when a domain has eight or fewer.</li>
+<li>Numbers, times and free text are pointers to pre-tagged spans, so the model never types digits. A consumption check (each tagged quantity used exactly once) replaces <code>check_generated_plan</code>.</li>
+<li>A Tier-0 rule must consume the whole utterance or fall through.</li>
+<li>The semantic cache follows the protected-token rule in Q6, and only Tier-2 commits are stored as skills.</li>
+<li>Gate 5 reports the wrong-commit rate separately from the refusal rate.</li>
+</ol>
+<h3 id="c3-highs-cannot-certify-optimal-or-prove-unsat-and-an-lp-relaxation-cannot-explain-a-disjunctive-conflict-l43-l238">C3. HiGHS cannot certify <code>optimal</code> or prove <code>unsat</code>, and an LP relaxation cannot explain a disjunctive conflict (L43, L238)</h3>
+<p>v0.1&rsquo;s CP-SAT is exact on integers. It downgrades <code>optimal</code> whenever the model was narrowed (<code>ortools_bridge.py:778-795</code> [O]) and reports UNSAT only with a Z3 core (<code>docs/01:129-130</code> [O]). Every scheduling create carries an objective (<code>scheduling/offline.py:150</code>, <code>plugin.py:426-427</code> [O]; plan L180), so this is the common path.</p>
+<ul>
+<li><strong>No LP core for a canonical test.</strong> &ldquo;move the sync to 3pm&rdquo; must return <code>[c_new_time, axiom:sync:free:workshop]</code> (<code>tests/test_scheduling_and_policy.py:73-76</code>; reproduced [O]). The conflict is <code>NoOverlap(sync_new_start, 30, 840, 120)</code>. With the tightest valid big-M (180 and 420) the relaxed binary is feasible on [0.143, 0.5] [O, computed], so no LP core exists. HiGHS&rsquo;s MIP option is a relaxation IIS that makes every column continuous [D; the lookup inferred this from HiGHS source].</li>
+<li><strong>Big-M leakage.</strong> <code>x == 0 or x == 2000000000</code>, maximize, must be OPTIMAL (<code>tests/test_solver_review.py:11-12</code> [O]). A big-M near 2e9 times the default <code>mip_feasibility_tolerance</code> of 1e-6 [D] leaves about 2000 units of slack. [I]</li>
+<li><strong>Wrong statuses on record.</strong> highs-js issue 53 records a wrong <code>Optimal</code> on MIPs, and HiGHS 1.16.1 lists fixes for wrong &ldquo;infeasible&rdquo; results that npm 1.16.0 does not have. [D]</li>
+<li><strong>Real-valued outputs.</strong> If routing ever sends real variables to HiGHS (CP-SAT rejects them, <code>ortools_bridge.py:599-604</code> [O]), outputs at 1e-7 feasibility fail the 1e-12 check. Only Kiwi has a noise path (<code>hub.py:319-333</code> [O]).</li>
+</ul>
+<p>Spec edits:</p>
+<ol>
+<li>A HiGHS result is a candidate. Round integers and re-verify exactly. Report <code>optimal</code> only when an exact engine proves <code>objective &lt;= best - 1</code> infeasible, and <code>unsat</code> only with an exact proof. Otherwise report <code>sat</code> or <code>ERROR</code>.</li>
+<li>Publish a static routing table. Products of variables, <code>%</code>, <code>Min/Max/Abs</code> over variables, <code>!=</code> and real-valued disjunctions go to z3.</li>
+<li>Proposal: an exact integer solver for difference constraints plus NoOverlap disjunctions (Bellman-Ford and DFS in BigInt). It would cover scheduling and the shelf example and yield earliest-start optima and deletion-filter cores.</li>
+</ol>
+<h2 id="major">Major</h2>
+<p><strong>M1. <code>IntentPlan</code> cannot encode the canonical scheduling turn or same-turn references.</strong> Gate 1 is unreachable as written. Details and a schema are in section 3.</p>
+<p><strong>M2. <code>ExactLinearVerifier</code> has no overflow rule, an unsupported cost figure, and cannot reproduce Z3&rsquo;s cores (L41, L225, L237, L379).</strong></p>
+<ul>
+<li>The plan caps <code>ExactRational</code> at 1024 bits (L41) with a float64 fallback (L225), and Q2 leaves the over-1024-bit pivot case open. Nothing exempts the verifier. If it is built on <code>ExactRational</code>, the component that replaces Z3 as referee has a float path.</li>
+<li>v0.1 has the same cap in constant folding and in the re-verification evaluator (<code>ast_sandbox.py:689-702</code>, <code>base.py:225</code>, <code>252-255</code> [O]). Its Z3 paths, including noise confirmation, are uncapped (<code>hub.py:258-308</code> [O]).</li>
+<li>&ldquo;Under 0.5 ms at 200 variables&rdquo; is not credible for a dense rational tableau: about 40,000 gcd-normalised BigInt updates per pivot. [I]</li>
+<li>For &ldquo;draw an ellipse with radii 30 and 20 to the left of it&rdquo;, <code>{c_left_of, inside_left, min_rx}</code> and <code>{c_left_of, inside_left, c_rx}</code> are both irreducible [O, drop-one Z3 run]. Z3 returned the first in the delegated probe [D].</li>
+</ul>
+<p>Edits: no float path in the verifier, and a resource cap returns UNKNOWN, then lazy z3, then ERROR. Every answer is certificate-checked (a feasible point against every row, an infeasibility by a Farkas vector). Reproduce the three outcomes of <code>_confirm_noise</code> (<code>hub.py:270-307</code>) and its box of <code>1e-9 * max(1, |v|)</code>. Gate 2 checks cores for irreducibility with the Python Z3 oracle, and for identity only where the core is unique.</p>
+<p><strong>M3. The exactness chain breaks at four specified points.</strong></p>
+<ul>
+<li><strong>psi (L226).</strong> 6894757293168/10^9 is not exact. Python derives 8896443230521/1290320000 [O]. The error is 5.2e-14 relative, under the 1e-12 gate, yet <code>bore_diameter_m</code> for 50 kN at 3000 psi publishes as 0.0554778909652349 against 0.0554778909652364 [O].</li>
+<li><strong>pi.</strong> &ldquo;Symbolic&rdquo; (L226) against v0.1&rsquo;s decimal <code>Fraction(repr(math.pi))</code> in both expressions and units (<code>units.py:161-164</code> [O]). Tests pin <code>180 deg == pi rad</code> (<code>tests/test_deep_audit_fixes.py:157-168</code> [O]).</li>
+<li><strong>Literals.</strong> L225 parses digits directly and says that matches <code>Fraction(repr(x))</code>. Python goes through a float first (<code>ast_sandbox.py:601-602</code>): <code>3.14159265358979323846</code> becomes 3141592653589793/10^15 and <code>1e-400</code> becomes 0 [O].</li>
+<li><strong>Wire format.</strong> <code>QuantityLiteral.val: number</code> (L133) is a float64, against L41.</li>
+</ul>
+<p>Edits: generate the unit table from the Python Fraction registry in CI. State that pi is the decimal 3.141592653589793. Define literal semantics as nearest double then shortest round-trip, on both sides. Numeric slots carry decimal strings. Specify a correctly rounded BigInt-rational to double conversion.</p>
+<p><strong>M4. z3-wasm is not available where the plan relies on it.</strong></p>
+<ul>
+<li><code>z3-solver</code> 5.5.0 requires threads and <code>SharedArrayBuffer</code> (README line 44 [O]). It has no official single-thread or Asyncify build; the PR that would add one was closed unmerged [D]. L100&rsquo;s fallback build does not exist.</li>
+<li>It is linked with <code>TOTAL_MEMORY=2GB</code> and no memory growth (<code>build-wasm.ts</code> [O]). L101&rsquo;s &ldquo;terminate above 256 MB&rdquo; rule fires on first use.</li>
+<li>&ldquo;Zero z3-wasm for drawing&rdquo; (L237) fails as lowered: <code>next_to</code> emits <code>or</code> (L177), which Kiwi rejects (<code>kiwi_bridge.py:102-105</code> [O]), and that is the documented ambiguity demo (<code>docs/04:82-87</code>).</li>
+<li>Budget approval needs <code>Implies</code>, <code>IsInteger</code> and a strict <code>&gt;</code> (<code>engineering/plugin.py:340-361</code> [O]). The plan has no equivalent of <code>DirectBridge</code> (<code>hub.py:44-180</code>) to fold them.</li>
+</ul>
+<p>Edits: expand disjunctive relations to branches (cap 8), each solved on the linear path. Add a constant-propagation bridge. Without cross-origin isolation, a z3-routed problem returns <code>ERROR: needs cross-origin isolation</code>, never <code>unsat</code> or &ldquo;not ambiguous&rdquo;. Drop the 256 MB rule and reap on idle only.</p>
+<p><strong>M5. Phase 4 depends on wllama calls that were removed.</strong></p>
+<ul>
+<li>wllama 4.0.0 exposes completion (with <code>grammar</code>), tokenize, detokenize and slot save/restore. <code>decode</code>, <code>samplingInit/Accept/Sample</code> and the KV operations were removed in 3.0 (<code>intro-v3.md</code> and the <code>cpp/wllama.cpp</code> action list [O]). No version exposes the grammar&rsquo;s token mask [D].</li>
+<li>Prefix pinning (L208) still works through the prompt cache and slot save/restore. Batched forced-token prefill (L215) and the grammar-masked choice-point hook (L256) need a fork or a custom llama.cpp binding.</li>
+<li>Gate 4(a) is not a valid gate. llama.cpp&rsquo;s server README says logits are not guaranteed bit-for-bit identical across batch sizes (README L603 [O]; CPU/WASM specifically is unconfirmed).</li>
+</ul>
+<p><strong>M6. Latency and size budgets contradict their own inputs.</strong></p>
+<ul>
+<li>100-150 dynamic tokens at 150-350 tok/s (L16) is 0.29-1.0 s, not &ldquo;under 80 ms&rdquo; (L209). With 15-35 output tokens at 20-50 tok/s less 35-55%, Tier 2 is 0.4-2.1 s on a laptop against a 200-450 ms target, and 1.4-5.3 s on mobile against an 1,800 ms ceiling (L348). [O, arithmetic on the plan&rsquo;s figures]</li>
+<li>Q4_K_M sizes [D, not spot-checked]: Qwen3-0.6B is 397-484 MB, not about 240 MB, and exceeds the 400 MB ceiling with the embedder. Gemma 3 270M is 253 MB, not about 110 MB. SmolLM2-360M is 271 MB and SmolLM2-135M is 106 MB. There is no &ldquo;Qwen3-0.6B-Instruct&rdquo;.</li>
+</ul>
+<p>Edit: add a Phase 0 that measures prefill, decode and load on the candidate models, multi-thread and single-thread, before any budget is fixed.</p>
+<p><strong>M7. Verification can go stale.</strong> v0.1 verifies and commits in one synchronous call. In the browser the decode is an awaited cross-worker call. L78 routes the drag stream to the hub and L278 commits on pointer-up; the plan does not say that commit goes through the turn queue [I]. A plan verified against one snapshot can commit onto another. Edits: record <code>sessions.seq</code> at context build, re-lower and re-solve at commit if it changed, and route drag commits through the same queue. Put HiGHS in its own reapable worker, as for z3.</p>
+<p><strong>M8. sqlite-wasm persistence is under-specified.</strong> [D, spot-checked]</p>
+<ul>
+<li>L100 is true only for the <code>opfs-sahpool</code> VFS. <code>opfs</code> and <code>opfs-wl</code> need <code>SharedArrayBuffer</code> and COOP/COEP.</li>
+<li>With <code>opfs-sahpool</code> a second tab fails to open the database. Tabs must cooperate through <code>pauseVfs</code>/<code>unpauseVfs</code>.</li>
+<li>WAL needs <code>locking_mode=exclusive</code>, and v0.1 sets WAL (<code>world_state.py:97</code> [O]).</li>
+<li>Safari deletes script-created storage after seven days without interaction when tracking prevention is on. That OPFS is covered is inferred. It would take the world state as well as the weights.</li>
+</ul>
+<p>Edits: name the VFS per tier, define single-writer leadership across tabs with Web Locks, set the journal mode, and call <code>navigator.storage.persist()</code>.</p>
+<p><strong>M9. <code>RationalAlgebraSolver</code> is narrower than <code>sp.solve</code>.</strong> v0.1 solves coupled systems and enumerates all algebraic roots before filtering (<code>sympy_pint_bridge.py:639</code>, <code>766-777</code> [D]). Tests pin non-triangular cases and near-equal roots: <code>x*(y-3)==0</code> with <code>x*(x-2)==0</code>, and <code>(x-1)*(x-(1+1e-40))==0</code> must report two solutions (<code>tests/test_solver_review.py:53-81</code> [O]). Interval Newton cannot certify at a multiple root, and JavaScript has no directed rounding. Edits: use exact root isolation (square-free factorisation plus Sturm sequences over BigInt rationals), list the supported system classes, and send anything else to z3 or ERROR.</p>
+<p><strong>M10. Strict JSON needs a mechanism.</strong> <code>JSON.stringify(NaN)</code> yields <code>null</code>, and L152 makes an omitted argument symbolic, so a NaN <code>dx</code> becomes a solver-chosen value. <code>postMessage</code> passes NaN, Infinity, -0 and BigInt unchanged. Edits: one validator at every RPC and SQLite boundary, <code>null</code> never means omitted, and rationals cross as &ldquo;num/den&rdquo; strings.</p>
+<p><strong>M11. Direct manipulation commits the wrong thing (L271-278).</strong> See Q7.</p>
+<p><strong>M12. Gate 2 cannot be &ldquo;all vectors within 1e-12&rdquo;.</strong> Core identity fails (M2). Two Cassowary implementations can pick different optima where soft tiers leave freedom: the C++ map is id-sorted and the TypeScript one is insertion-ordered, and the upstream author calls such results order-dependent [D]. There is no failing case from this repo [I]. Status parity fails if HiGHS downgrades <code>optimal</code>. Edit: compare verdicts and tier optima, and bindings only where the Python oracle proves them unique.</p>
+<p><strong>M13. The distillation gate measures the wrong thing (L282-307).</strong> Verification accepts any consistent plan, so a paraphrase that drifted from the sampled intent passes. DPO widens margins, which C1 depends on. &ldquo;97% of E2E&rdquo; does not separate wrong commits from refusals. Edits: a round-trip check (the teacher re-parses the paraphrase to the same <code>IntentPlan</code>), ambiguous prompts keep both targets, and a wrong-commit ceiling.</p>
+<p><strong>M14. Each domain now exists twice.</strong> Lowering hooks, axioms, <code>plan_axioms</code> (about 120 lines for drawing, <code>plugin.py:306-424</code> [O]), preconditions and handlers must match in Python and TypeScript. Edits: ports and relation templates as shared declarative data, golden tapes for the imperative parts, and a defined browser mapping for <code>solver: ortools | sympy | direct</code> in an <code>execute_plan</code> FormalPlan.</p>
+<h2 id="minor">Minor</h2>
+<ul>
+<li><code>lowered:</code> (L44) is not in <code>RESERVED_ID_PREFIXES</code> (<code>orchestrator.py:69</code>) or <code>ClauseOrigin</code> (<code>schemas.py:162</code>).</li>
+<li>L16 counts a second LLM sample per turn; in v0.1 that is opt-in.</li>
+<li>Core ids change (<code>c_amount</code> becomes <code>lowered:...</code>). Feedback needs a map from constraint id to step and relation.</li>
+<li>&ldquo;sometime on Tuesday&rdquo; (L251): the scheduling domain models one working day (<code>plugin.py:85-100</code>).</li>
+<li>The reference compiler is <code>lowering.py</code> at L317 and <code>core/intent.py</code> at L356.</li>
+<li>L224 omits depth 48, exponent 16 and magnitude 1e30. <code>MAX_NODES</code> counts <code>ast.walk</code> nodes, which a Pratt parser will not reproduce. Define the count independently and fuzz the two parsers against each other.</li>
+<li>Lowering must substitute ports at AST level (<code>2 * self.left</code> with <code>self.left = cx - r</code>).</li>
+<li>Tape parity: Python writes <code>0.0</code> where JavaScript writes <code>0</code>.</li>
+<li>Slugs must avoid Python keywords (<code>tests/test_deep_audit_fixes.py:833-834</code> [O]).</li>
+<li>The size budget (L344) omits the wllama and ONNX runtimes.</li>
+<li>&ldquo;Warm reload under 600 ms&rdquo; needs a persisted slot state: 220 prefix tokens at 150-350 tok/s is already 0.6-1.5 s.</li>
+<li>LoRA adapters cannot be attached after load in wllama 4.0.0; only the scale changes per request [D]. &ldquo;Hot-applied&rdquo; (L206) means preloading every adapter.</li>
+<li>Whether DevTools CPU throttling (Gate 5) reaches workers is unverified.</li>
+</ul>
+<h2 id="1-the-eight-named-invariants">1. The eight named invariants</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Invariant</th>
+<th>Under the plan</th>
+<th>See</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>AST sandboxing</td>
+<td>Holds if the TypeScript parser accepts exactly the Python subset</td>
+<td>Minor</td>
+</tr>
+<tr>
+<td>Exact rational folding and unit scaling</td>
+<td>Regresses</td>
+<td>M3</td>
+</tr>
+<tr>
+<td>1e-12 SAT re-verification</td>
+<td>Holds for a faithful port; it never covered intent</td>
+<td>C2, C3</td>
+</tr>
+<tr>
+<td>Kiwi float-noise confirmation</td>
+<td>Holds only if the verifier is exempt from the float fallback, which the plan does not say</td>
+<td>M2</td>
+</tr>
+<tr>
+<td>Minimal UNSAT cores</td>
+<td>Linear: holds, not identical. Disjunctive: not achievable with HiGHS</td>
+<td>C3, M2</td>
+</tr>
+<tr>
+<td>SAVEPOINT rollback</td>
+<td>Holds on one connection; the stale-commit window is new</td>
+<td>M7, M8</td>
+</tr>
+<tr>
+<td>Equivalence and ambiguity</td>
+<td>Weakens</td>
+<td>C1</td>
+</tr>
+<tr>
+<td>Strict finite JSON</td>
+<td>Weakens without a validator</td>
+<td>M10</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="2-section-13-questions">2. Section 13 questions</h2>
+<p><strong>Q1. Expressiveness.</strong> Yes, there are gaps, and section 3 lists them. Allow one affine form (<code>k * ref.attr + c</code>), not an expression grammar.</p>
+<p><strong>Q2. <code>ExactLinearVerifier</code>.</strong> Strict rows reach it only if it takes z3-routed problems such as the budget axioms; Kiwi rejects <code>&lt;</code>, <code>&gt;</code> and <code>!=</code>. Represent strict bounds as (c, k·ε) pairs. Use Bland&rsquo;s rule after a degenerate stall. Allow no bit cap that changes an answer. Certificates rule out disagreement on sat or unsat, but the cores will still differ: the ellipse case in M2 has two.</p>
+<p><strong>Q3. HiGHS.</strong> Leakage comes from big-M times the integrality tolerance (the 2e9 case in C3), from fixing <code>expr == best</code> between lexicographic stages, from <code>!=</code> on reals, and from products. Guard by rounding, exact re-verification, recomputing the objective from the rounded integers, and certifying or downgrading the status.</p>
+<p><strong>Q4. Forced-token prefill.</strong> The token-ID rule is necessary and rarely met. GBNF terminals are code points, so a forced string has several valid tokenizations: llguidance documents <code>o</code>, <code>or</code>, <code>order</code> and <code>orderId</code> all being candidates after a forced prefix [O]. llama.cpp has no fast-forward [D]. Fix: build targets segment by segment in both training and inference so every boundary is a token boundary, and make each choice a single token. Proposal on the stock API: one completion call per choice slot with the prompt cache, <code>max_tokens=1</code> and <code>n_probs</code>.</p>
+<p><strong>Q5. Calibration.</strong> Yes: candidate overlap and constraint rank come first, and margins only add forks. The failure case is C1&rsquo;s (0.62, 0.38) on two identical rectangles. Fit a temperature on a held-out ambiguous set, and never use it to suppress a structural fork.</p>
+<p><strong>Q6. Cache poisoning.</strong> Yes. Relation, direction, negation, comparative and quantifier words are protected and must match exactly before similarity is consulted. The failure case is C2&rsquo;s left/right hit. An exact skeleton hash is simpler and drops the embedder from this path. Do not store Tier-0 hits as skills.</p>
+<p><strong>Q7. Direct manipulation.</strong> Default to v0.1&rsquo;s imperative semantics, where earlier entities are constants (<code>drawing/plugin.py:4-6</code> [O]). Make persistent edges opt-in per relation, soft, and re-validated at pointer-down. L278 commits one <code>move_shape</code> although four shapes moved, so the stored coordinates of the other three diverge from what the user saw. Commit one turn with one <code>move_shape</code> per moved entity through the normal pipeline, with values from an exact solve, not from Kiwi&rsquo;s floats.</p>
+<h2 id="3-intentplan-audit">3. IntentPlan audit</h2>
+<p>Sources are v0.1 offline rules and tests unless marked &ldquo;not in tests&rdquo;. No offline rule produces a multi-op plan; the multi-op cases are synthetic plans in tests [D].</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Case</th>
+<th>Encodable as written?</th>
+<th>Adjustment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&ldquo;schedule a 60 minute design review with Alice and Bob before noon&rdquo;</td>
+<td>No. <code>participants</code> is <code>list[str]</code> (<code>scheduling/plugin.py:148-155</code> [O]) and <code>SlotValue</code> has no array</td>
+<td>list values</td>
+</tr>
+<tr>
+<td>&ldquo;Alice is busy from 9:00 to 10:30&rdquo;</td>
+<td>No time type; v0.1 uses <code>HM(h, m)</code> so the model does no arithmetic</td>
+<td>time slot</td>
+</tr>
+<tr>
+<td>&ldquo;move the sync to 3pm&rdquo;</td>
+<td>No pm handling</td>
+<td>pre-tagger normalises</td>
+</tr>
+<tr>
+<td>create <code>m1</code> then move <code>m1</code> in one plan (<code>tests/test_review_regressions.py:122-145</code>); draw <code>l1</code> then move <code>l1</code> (<code>tests/test_deep_audit_fixes.py:1665-1679</code>) [O]</td>
+<td>No. The grammar lists WorldState ids only (L212); v0.1 accepts ids created in the plan (<code>orchestrator.py:692</code>, <code>751</code>)</td>
+<td>step reference</td>
+</tr>
+<tr>
+<td>&ldquo;draw a large orange ellipse below it&rdquo;, &ldquo;draw a small circle next to it&rdquo; (<code>tests/test_drawing_multiturn.py:194</code>, <code>217</code> [D])</td>
+<td>No size adjective; v0.1 scales hints (<code>offline.py:44</code>)</td>
+<td><code>size</code> on the step</td>
+</tr>
+<tr>
+<td>&ldquo;tiny &hellip; inside X&rdquo;</td>
+<td><code>scale</code> lacks &ldquo;tiny&rdquo; (0.125, <code>offline.py:279</code>)</td>
+<td>extend the enum</td>
+</tr>
+<tr>
+<td>&ldquo;move it left by 50&rdquo;</td>
+<td>Model must emit <code>dx = -50, dy = 0</code></td>
+<td><code>shift(direction, amount)</code></td>
+</tr>
+<tr>
+<td>&ldquo;draw a box&rdquo;</td>
+<td>Unpinned unless the template adds the weak centre default</td>
+<td>template default</td>
+</tr>
+<tr>
+<td>&rdquo;&hellip; at <event>&rdquo; (<code>scheduling/offline.py:187-188</code> [D])</td>
+<td>No <code>at</code> relation</td>
+<td>add it</td>
+</tr>
+<tr>
+<td>&ldquo;as late as possible&rdquo;</td>
+<td><code>metric: string</code> is untyped</td>
+<td><code>[ref, port]</code></td>
+</tr>
+<tr>
+<td>&ldquo;twice as wide as rect_1&rdquo; (not in tests)</td>
+<td>No</td>
+<td>affine value</td>
+</tr>
+<tr>
+<td>&ldquo;at least 200 wide&rdquo; (not in tests)</td>
+<td>Args are equalities</td>
+<td>bound value</td>
+</tr>
+<tr>
+<td>three shapes evenly spaced (not in tests)</td>
+<td>No plan-level relation</td>
+<td><code>group</code></td>
+</tr>
+<tr>
+<td>The four canonical drawing turns, colour, delete, line, &ldquo;right after that meeting&rdquo;, &ldquo;in the afternoon&rdquo;, cancel, both sizing requests, budget approval</td>
+<td>Yes</td>
+<td>none</td>
+</tr>
+</tbody>
+</table></div>
+<p>Proposed schema:</p>
+<pre><code class="language-ts">type Ref  = { e: string }             // existing entity or domain constant; enum plus &quot;other&quot;
+          | { s: number };            // entity created by an earlier step of this plan
+type Num  = { n: number };            // index of a pre-tagged number or quantity; value and unit live in the slot table
+type Rat  = { q: [string, string] };  // lexicon ratios only: &quot;half&quot; -&gt; [&quot;1&quot;, &quot;2&quot;]
+type Time = { t: number };            // pre-tagged clock slot, exact minutes
+type Text = { x: number };            // pre-tagged span: title, person, purpose
+type Lin  = { lin: { k?: Num | Rat; of: [Ref, string]; plus?: Num } };
+type Bnd  = { ge: Num | Lin } | { le: Num | Lin };
+type SlotValue = boolean | string /* enum only */ | Num | Time | Text | Ref | Lin | Bnd
+               | SlotValue[] | { auto: true };
+
+interface IntentStep {
+  op: string;                                       // or &quot;none&quot;
+  target?: Ref;
+  size?: &quot;tiny&quot; | &quot;small&quot; | &quot;normal&quot; | &quot;large&quot;;
+  args: Record&lt;string, SlotValue&gt;;
+  rel: [pred: string, ...args: SlotValue[]][];
+}
+interface IntentPlan {
+  ref: Record&lt;number, Ref&gt;;                         // span slot -&gt; entity
+  steps: IntentStep[];
+  group?: [pred: string, ...members: Ref[]][];
+  objective?: { sense: &quot;minimize&quot; | &quot;maximize&quot;; of: [Ref, string] } | null;
+}
+</code></pre>
+<p>Lowering rules to add:</p>
+<ul>
+<li><strong>One port map.</strong> An existing entity resolves to constants and a same-plan entity to expressions, updated after each mutating step.</li>
+<li><strong>Parameter modes.</strong> Each op parameter is declared as fixed default, hinted, required from the user, or derived.</li>
+<li><strong>Lexical entailments.</strong> &ldquo;square&rdquo; implies <code>is_square</code>, and &ldquo;k&rdquo; and &ldquo;m&rdquo; suffixes expand exactly.</li>
+<li><strong>Provenance.</strong> Every lowered constraint carries its step and relation, and cores map back through it.</li>
+</ul>
+<h2 id="4-browser-runtime-assumptions">4. Browser runtime assumptions</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Assumption</th>
+<th>Finding</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>wllama GBNF and batched forced-token prefill</td>
+<td>Grammar is supported per request. Per-step decode, sampler control and a token mask are not in 4.0.0</td>
+<td>[O] for the removal; M5</td>
+</tr>
+<tr>
+<td>sqlite-wasm OPFS locking</td>
+<td>No <code>SharedArrayBuffer</code> only with <code>opfs-sahpool</code>, which has no multi-tab support. FTS5 is in the official build</td>
+<td>[D]; M8</td>
+</tr>
+<tr>
+<td>HiGHS against CP-SAT</td>
+<td>IIS and rays exist in the persistent API. No true MILP core. Default tolerances are 1e-6 and 1e-7, relative gap 1e-4</td>
+<td>[D]; C3</td>
+</tr>
+<tr>
+<td><code>ExactLinearVerifier</code> cost</td>
+<td>The 0.5 ms figure is unsupported; nobody has measured it</td>
+<td>[I]; M2</td>
+</tr>
+<tr>
+<td>COOP/COEP fallback</td>
+<td>No z3 without isolation. <code>require-corp</code> allows CORS fetches of weights. <code>credentialless</code> is not in Safari. An iframe is isolated only if its whole ancestor chain is, so embeds run single-threaded</td>
+<td>[D]; M4</td>
+</tr>
+<tr>
+<td>Mobile memory</td>
+<td>WebKit engineers cited about 1.5 GB per iPhone web process in 2024, and no current number was found. z3&rsquo;s fixed 2 GB shared memory probably cannot instantiate on iPhone. wllama uses its Asyncify build on iOS Safari</td>
+<td>[D] and [I]</td>
+</tr>
+</tbody>
+</table></div>
+<p>Library versions the lookups pinned: <code>@sqlite.org/sqlite-wasm</code> 3.54.1, <code>z3-solver</code> 5.5.0, <code>highs</code> 1.16.0, <code>@lume/kiwi</code> 0.4.4, wllama 4.0.0.</p>
+<h2 id="checks-run">Checks run</h2>
+<ul>
+<li><code>uv run python</code> one-liner: the psi factor from <code>nesy.solvers.units</code>, the bore for 50 kN at 3000 psi with each factor, and how five literals parse.</li>
+<li><code>uv run python</code> drop-one Z3 check of the two ellipse cores: both unsat, both irreducible.</li>
+<li><code>uv run python</code> replay of the five scheduling turns plus &ldquo;move the sync to 3pm&rdquo; on the mock backend: the workshop sits at 840-960 and the core matches the test.</li>
+<li><code>curl</code> reads of the sqlite <code>persistence.md</code>, the z3-solver 5.5.0 README and <code>build-wasm.ts</code>, the highs 1.16.0 <code>types.d.ts</code>, wllama 4.0.0 <code>intro-v3.md</code> and <code>cpp/wllama.cpp</code>, the llama.cpp server README, and llguidance <code>fast_forward.md</code>.</li>
+</ul>
+<h2 id="not-verified">Not verified</h2>
+<ul>
+<li>No test suite was run and nothing was measured in a browser. Throughput numbers are the plan&rsquo;s own.</li>
+<li>Inferred, not demonstrated: the top-2 fork failure modes, <code>ExactLinearVerifier</code> cost, Kiwi cross-implementation divergence, z3 on iPhone, and big-M leakage in HiGHS on the 2e9 case.</li>
+<li>Unconfirmed by the web lookups: <code>opfs-sahpool</code> durability when a tab is killed mid-transaction, a current iOS per-tab limit, batch-size determinism on CPU/WASM specifically, and whether Safari&rsquo;s seven-day cap covers OPFS.</li>
+<li>The symbols the plan cites exist in the tree: <code>_confirm_noise</code>, <code>_lock_tier</code>, <code>verify_only</code>, <code>plan_axioms</code>, <code>nesy_execute_plan</code>, <code>max_retries=3</code>, temperature 0.4, and the 2000/400/64 sandbox limits.</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="browser-cpu-architecture-plan.html"><small>← Previous</small><strong>Architecture Plan (Rev 2)</strong></a>
+      <a class="next" href="browser-cpu-review-codex.html"><small>Next →</small><strong>Codex Review</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/browser-cpu-plan-review.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/browser-cpu-plan-review.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#verdict">Verdict</a></li><li class="lvl-2"><a href="#critical">Critical</a></li><li class="lvl-3"><a href="#c1-the-ambiguity-guarantee-is-replaced-by-heuristics-with-a-blind-band-l246-258">C1. The ambiguity guarantee is replaced by heuristics with a blind band (L246-258)</a></li><li class="lvl-3"><a href="#c2-closed-enumerations-pruning-and-tier-0-turn-detectable-errors-into-verified-wrong-commits-l194-l198-199-l212-214-l261">C2. Closed enumerations, pruning and Tier-0 turn detectable errors into verified wrong commits (L194, L198-199, L212-214, L261)</a></li><li class="lvl-3"><a href="#c3-highs-cannot-certify-optimal-or-prove-unsat-and-an-lp-relaxation-cannot-explain-a-disjunctive-conflict-l43-l238">C3. HiGHS cannot certify optimal or prove unsat, and an LP relaxation cannot explain a disjunctive conflict (L43, L238)</a></li><li class="lvl-2"><a href="#major">Major</a></li><li class="lvl-2"><a href="#minor">Minor</a></li><li class="lvl-2"><a href="#1-the-eight-named-invariants">1. The eight named invariants</a></li><li class="lvl-2"><a href="#2-section-13-questions">2. Section 13 questions</a></li><li class="lvl-2"><a href="#3-intentplan-audit">3. IntentPlan audit</a></li><li class="lvl-2"><a href="#4-browser-runtime-assumptions">4. Browser runtime assumptions</a></li><li class="lvl-2"><a href="#checks-run">Checks run</a></li><li class="lvl-2"><a href="#not-verified">Not verified</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

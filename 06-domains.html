@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>06 Domains — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link active" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="06-domains">06 Domains</h1>
+<p>A domain contributes only deterministic code: operation handlers, axioms, preconditions,
+derived attributes and (optionally) an offline parser for the mock backend. The engine has
+no domain-specific branches; everything below goes through <code>DomainPlugin</code>
+(<code>src/nesy/registry/domain.py</code>).</p>
+<h2 id="the-plugin-contract">The plugin contract</h2>
+<h3 id="operations-deterministic_op">Operations: <code>@deterministic_op</code></h3>
+<pre><code class="language-python">@deterministic_op(description=&quot;Place a book at pos (cm) with a width (cm)&quot;, creates=&quot;book&quot;)
+def place_book(self, ctx: OpContext, pos: int, width: int) -&gt; OpOutcome: ...
+</code></pre>
+<ul>
+<li>The decorator stores <code>OpMeta(name, description, tags, creates, entity_prefix,
+  requires_existing)</code> on the function. <code>entity_prefix</code> defaults to <code>creates</code>.</li>
+<li><code>DomainPlugin.__init__</code> scans the class for decorated methods and refuses duplicate names
+  or a plugin with no operations.</li>
+<li><code>_build_args_model</code> turns the typed signature (after <code>self, ctx</code>) into a Pydantic model with
+  <code>extra="forbid"</code> and <code>allow_inf_nan=False</code>. A parameter named <code>entity_id</code>, <code>*args</code> and
+  <code>**kwargs</code> are refused.</li>
+<li><code>OperationSpec.input_schema()</code> adds <code>entity_id</code> (required when <code>requires_existing</code>) and
+  <code>additionalProperties: false</code>. The same schema is the decoding grammar for the op&rsquo;s
+  arguments and the MCP <code>inputSchema</code> for the <code>&lt;domain&gt;.&lt;op&gt;</code> tool.</li>
+<li>A handler receives <code>OpContext(entity_id, state, turn)</code> (helpers <code>require_entity()</code>,
+  <code>require_existing()</code>) and returns <code>OpOutcome(command, upserts: list[EntityUpdate],
+  deletes: list[str])</code>. It never writes to the database itself.</li>
+</ul>
+<h3 id="hooks-and-when-they-run">Hooks and when they run</h3>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Default</th>
+<th>Called from</th>
+<th>Stage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>name</code>, <code>description</code></td>
+<td>required / <code>""</code></td>
+<td>registry, MCP <code>nesy_list_domains</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>tool_specs()</code></td>
+<td>from ops</td>
+<td><code>SkillMemory.sync_tools</code>, MCP tool list, <code>nesy tools</code></td>
+<td>construction</td>
+</tr>
+<tr>
+<td><code>mock_rules()</code></td>
+<td><code>[]</code></td>
+<td><code>create_backend</code> for <code>mock</code></td>
+<td>construction</td>
+</tr>
+<tr>
+<td><code>macros()</code></td>
+<td><code>{}</code></td>
+<td>sandbox scope, system prompt helpers</td>
+<td>construction / Verify</td>
+</tr>
+<tr>
+<td><code>prompt_guide()</code></td>
+<td><code>""</code></td>
+<td>system prompt &ldquo;DOMAIN … CONVENTIONS&rdquo;, MCP <code>nesy_plan_schema</code></td>
+<td>Context</td>
+</tr>
+<tr>
+<td><code>turn_guidance(utterance, *, alternate)</code></td>
+<td><code>""</code></td>
+<td>appended to the user prompt each attempt</td>
+<td>Context</td>
+</tr>
+<tr>
+<td><code>constants(state)</code></td>
+<td><code>{}</code></td>
+<td>prompt constants, sandbox scope, reserved-name check</td>
+<td>Context / Verify</td>
+</tr>
+<tr>
+<td><code>axioms(op, arg_exprs, state)</code> / <code>plan_axioms(ops, state)</code></td>
+<td><code>[]</code> / per-op <code>axioms</code></td>
+<td><code>_axioms</code>, before sandboxing</td>
+<td>Verify</td>
+</tr>
+<tr>
+<td><code>validate_args(spec, args)</code></td>
+<td><code>args_model.model_validate</code></td>
+<td><code>_bind</code>, then again in <code>_execute</code></td>
+<td>Verify / Execute</td>
+</tr>
+<tr>
+<td><code>check_generated_plan(utterance, plan, bound_arguments)</code></td>
+<td><code>[]</code></td>
+<td><code>_generate_and_verify</code>, generated samples only</td>
+<td>Verify</td>
+</tr>
+<tr>
+<td><code>resolve_entity_id(spec, entity_id, state)</code></td>
+<td>auto id via <code>next_entity_id</code> for <code>creates</code> ops</td>
+<td><code>_execute</code></td>
+<td>Execute</td>
+</tr>
+<tr>
+<td><code>preconditions(spec, entity_id, args, state)</code></td>
+<td><code>[]</code></td>
+<td><code>_execute</code>, inside the savepoint</td>
+<td>Execute</td>
+</tr>
+<tr>
+<td><code>execute(spec, entity_id, args, state)</code></td>
+<td>calls the handler, wraps errors in <code>DomainExecutionError</code></td>
+<td><code>_execute</code></td>
+<td>Execute</td>
+</tr>
+<tr>
+<td><code>derive(entity_type, attributes)</code></td>
+<td><code>{}</code></td>
+<td><code>_execute</code>, on every upsert</td>
+<td>Execute</td>
+</tr>
+<tr>
+<td><code>artifacts(state)</code></td>
+<td><code>{}</code></td>
+<td><code>Orchestrator.artifacts</code>, CLI <code>:save</code> / <code>--out-dir</code>, MCP <code>nesy_artifacts</code></td>
+<td>after commit</td>
+</tr>
+<tr>
+<td><code>default_solver</code></td>
+<td><code>z3</code></td>
+<td>declared on every plugin; not read by the engine</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Axioms</strong> are how a domain enforces its invariants on whatever the model writes. They are
+expressions over the op&rsquo;s argument expressions (a <code>$var</code> slot becomes the variable name, a
+literal becomes the literal), added to the solver problem as tracked constraints with ids like
+<code>axiom:&lt;entity&gt;:&lt;rule&gt;</code>. A violation therefore shows up in the unsat core by name.</p>
+<h3 id="discovery-registryloaderpy">Discovery (<code>registry/loader.py</code>)</h3>
+<p><code>DomainRegistry.discover()</code> registers the three built-ins first, then the <code>nesy.domains</code>
+entry-point group, both with <code>setdefault</code>, so an entry point cannot replace a built-in name.
+<code>create(name)</code> imports lazily and checks that <code>plugin.name == name</code>.</p>
+<pre><code class="language-toml">[project.entry-points.&quot;nesy.domains&quot;]
+shelf = &quot;my_package.shelf:ShelfDomain&quot;
+</code></pre>
+<p>The README contains a complete 50-line <code>ShelfDomain</code> (CP-SAT, <code>NoOverlap</code> axioms) that
+<code>tests/test_cli_mcp.py</code> imports and runs.</p>
+<h2 id="drawing-domainsdrawing">drawing (<code>domains/drawing/</code>)</h2>
+<p>An 800×600 canvas with the origin at the bottom-left. Default solver label: <code>kiwi</code>.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constants</td>
+<td><code>canvas.{width,height,left,bottom,right,top,cx,cy}</code>, <code>layout.gap = 16</code></td>
+</tr>
+<tr>
+<td>Entities</td>
+<td><code>rect</code>, <code>circle</code>, <code>ellipse</code>, <code>line</code>; derived <code>left, right, bottom, top, width, height, cx, cy</code></td>
+</tr>
+<tr>
+<td>Ops</td>
+<td><code>draw_rect(x, y, width, height, color="blue")</code>, <code>draw_circle(cx, cy, r, color="red")</code>, <code>draw_ellipse(cx, cy, rx, ry, color="green")</code>, <code>draw_line(x1, y1, x2, y2, color="black", stroke_width=2.0)</code> (all <code>creates</code>); <code>move_shape(dx, dy)</code>, <code>set_color(color)</code>, <code>delete_shape()</code> (all <code>requires_existing</code>)</td>
+</tr>
+<tr>
+<td>Axioms</td>
+<td>per shape <code>axiom:&lt;id&gt;:inside_left/right/bottom/top</code> and <code>min_width/min_height</code> (<code>min_radius</code>, <code>min_rx</code>, <code>min_ry</code> for round shapes); line endpoints inside; <code>move_shape</code> keeps the moved shape on the canvas; <code>plan_axioms</code> adds bounds for new shapes in multi-op turns</td>
+</tr>
+<tr>
+<td>Preconditions</td>
+<td>CSS colour name or <code>#rrggbb</code>; sizes ≥ 1; line endpoints differ; shape inside the canvas within 1e-6</td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td><code>drawing.svg</code> via <code>svg_renderer.render_svg</code>; <code>y_svg = 600 − y_math</code> (rects use their top edge: <code>600 − (y + height)</code>)</td>
+</tr>
+<tr>
+<td>Offline parser</td>
+<td><code>draw/add/place/put/create [size] [colour] &lt;shape&gt;</code> with placement &ldquo;in the centre&rdquo;, explicit x/y, &ldquo;right of / left of / above / below <ref>&ldquo;; <code>move … by N</code>; <code>delete &lt;ref&gt;</code>; <code>make &lt;ref&gt; &lt;colour&gt;</code>; <code>draw a line from &lt;ref&gt; to &lt;ref&gt;</code>. References: <code>it/its/that/this</code> → most recently mentioned; <code>the first/second/last &lt;shape&gt;</code> → creation order</td>
+</tr>
+</tbody>
+</table></div>
+<p>Observed canonical session (mock backend, all solved by Kiwi):</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Turn</th>
+<th>Utterance</th>
+<th>Resolved</th>
+<th>Command</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>draw a rectangle of length 120 and width 80 in the bottom left corner</td>
+<td>—</td>
+<td><code>draw_rect rect_1 x=0 y=0 width=120 height=80</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td>draw a circle on its right</td>
+<td>its → <code>rect_1</code></td>
+<td><code>draw_circle circle_1 cx=176 cy=40 r=40</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td>draw an ellipse above it</td>
+<td>it → <code>circle_1</code></td>
+<td><code>draw_ellipse ellipse_1 cx=176 cy=126 rx=60 ry=30</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>draw a small square inside the first rectangle</td>
+<td>the first rectangle → <code>rect_1</code></td>
+<td><code>draw_rect square_1 x=50 y=30 width=20 height=20</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="scheduling-domainsscheduling">scheduling (<code>domains/scheduling/</code>)</h2>
+<p>Integer minutes in a 09:00–17:00 working day (configurable). Default solver label: <code>ortools</code>.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constants</td>
+<td><code>day.{start=540, end=1020, noon=720, length}</code></td>
+</tr>
+<tr>
+<td>Macros</td>
+<td><code>HM(h, m) = h * 60 + m</code>, <code>Hours(h) = h * 60</code></td>
+</tr>
+<tr>
+<td>Entities</td>
+<td><code>busy(person, start, end, reason)</code>, <code>event(title, start, end, participants)</code>; derived <code>start, end, duration</code></td>
+</tr>
+<tr>
+<td>Ops</td>
+<td><code>block_window(person, start_min, end_min, reason="busy")</code>, <code>create_event(title, start_min, duration_min, participants)</code> (<code>creates</code>); <code>move_event(start_min)</code> keeps the duration, <code>cancel_event()</code> (<code>requires_existing</code>)</td>
+</tr>
+<tr>
+<td>Axioms</td>
+<td><code>axiom:&lt;id&gt;:day_start</code>, <code>day_end</code>, <code>min_duration</code>; one <code>axiom:&lt;id&gt;:free:&lt;other&gt;</code> = <code>NoOverlap(start, dur, o_start, o_dur)</code> for each conflicting busy block or event found for the participants; <code>axiom:&lt;id&gt;:ordered</code> for busy windows</td>
+</tr>
+<tr>
+<td>Preconditions</td>
+<td>busy windows end after they start and name a person; move/cancel targets must be events</td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td><code>schedule.txt</code>, one <code>HH:MM-HH:MM id title [who]</code> line per entity, sorted by start</td>
+</tr>
+<tr>
+<td>Offline parser</td>
+<td><code>&lt;person&gt; is busy|unavailable|blocked|booked from T to T</code>, <code>schedule|book|plan|arrange|set up N minutes|hours …</code>, <code>move|reschedule|shift &lt;ref&gt; to T</code>, <code>cancel|delete|remove|drop &lt;ref&gt;</code>; &ldquo;that meeting&rdquo;, &ldquo;it&rdquo;, &ldquo;the last meeting&rdquo; → most recently mentioned event</td>
+</tr>
+</tbody>
+</table></div>
+<p>Observed demo session:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Utterance</th>
+<th>Solver</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Alice is busy from 9:00 to 10:30</td>
+<td>direct</td>
+<td><code>busy_alice_1</code> 09:00–10:30</td>
+</tr>
+<tr>
+<td>Bob is busy from 13:00 to 14:00</td>
+<td>direct</td>
+<td><code>busy_bob_1</code> 13:00–14:00</td>
+</tr>
+<tr>
+<td>schedule a 60 minute design review with Alice and Bob before noon</td>
+<td>ortools</td>
+<td><code>design_review</code> 10:30–11:30</td>
+</tr>
+<tr>
+<td>schedule a 30 minute sync with Bob right after that meeting</td>
+<td>ortools</td>
+<td><code>sync</code> 11:30–12:00 (&ldquo;that meeting&rdquo; → <code>design_review</code>)</td>
+</tr>
+<tr>
+<td>schedule a 2 hour workshop with Bob in the afternoon</td>
+<td>ortools</td>
+<td><code>workshop</code> 14:00–16:00</td>
+</tr>
+<tr>
+<td>schedule a 3 hour offsite with Alice before 11</td>
+<td>—</td>
+<td>failed after 4 attempts; core <code>c_duration</code>, <code>c_before</code>, <code>axiom:offsite:day_start</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Because each busy block contributes its own named <code>NoOverlap</code> axiom, an unsat core points to
+the exact meeting or block in the way.</p>
+<h2 id="engineering-domainsengineering">engineering (<code>domains/engineering/</code>)</h2>
+<p>Unit-checked component sizing (SymPy + Pint) and budget approvals with policy guardrails.
+Default solver label: <code>sympy</code>.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constants</td>
+<td><code>policy.{vp_threshold_usd=50000, max_allocation_usd=250000}</code>, <code>budget.{total_usd=500000, allocated_usd, remaining_usd}</code> (constructor defaults; allocated is summed exactly)</td>
+</tr>
+<tr>
+<td>Entities</td>
+<td><code>component(component_type, params_si)</code>, <code>allocation(amount_usd, requires_vp_signoff, purpose)</code></td>
+</tr>
+<tr>
+<td>Ops</td>
+<td><code>configure_component(component_type, params_si: dict[str, float])</code>, <code>approve_budget_allocation(amount_usd, requires_vp_signoff, purpose="")</code> (both <code>creates</code>)</td>
+</tr>
+<tr>
+<td>Axioms</td>
+<td>per allocation: <code>vp_policy</code> = <code>Implies(amount &gt; policy.vp_threshold_usd, signoff)</code>, <code>single_cap</code>, <code>remaining_budget</code>, <code>positive</code>, <code>whole_cents</code> = <code>IsInteger(100 * amount)</code>; per plan <code>axiom:budget:total_remaining</code>; per component <code>positive:&lt;param&gt;</code></td>
+</tr>
+<tr>
+<td>Preconditions</td>
+<td>positive amount, whole cents, sign-off above the threshold, under the cap and the remaining budget (all in <code>Fraction</code> arithmetic)</td>
+</tr>
+<tr>
+<td>Generated-result check</td>
+<td><code>check_generated_plan</code>: when the utterance states exactly the two quantities of a hydraulic cylinder or motor sizing request, the bore (<code>d = 2·√(F/p)/√π</code>, <code>A = F/p</code>) or torque (<code>T = P/ω</code>) is recomputed in SI units and compared with relative tolerance 1e-3 before anything commits</td>
+</tr>
+<tr>
+<td>Artifact</td>
+<td><code>engineering.txt</code>, one line per component or allocation</td>
+</tr>
+</tbody>
+</table></div>
+<p>Observed demo session:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Utterance</th>
+<th>Solver</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>size a hydraulic cylinder to deliver 50 kN at 3000 psi</td>
+<td>sympy</td>
+<td>bore 0.0554779 m (55.478 mm), area 0.0024173 m², pressure 20.684 MPa</td>
+</tr>
+<tr>
+<td>select a motor for 2 kW at 1500 rpm</td>
+<td>sympy</td>
+<td>torque 12.7324 N·m at 157.08 rad/s</td>
+</tr>
+<tr>
+<td>approve $120k for the pump upgrade</td>
+<td>z3</td>
+<td>committed with <code>requires_vp_signoff = true</code> (forced by <code>vp_policy</code>)</td>
+</tr>
+<tr>
+<td>approve $900k for a new plant</td>
+<td>—</td>
+<td>failed after 4 attempts; core <code>c_amount</code>, <code>axiom:allocation_2:remaining_budget</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The $900k request also exceeds the $250k single cap; Z3 returned the minimal core it found,
+which happened to name the remaining budget.</p>
+<h2 id="adding-a-domain-checklist">Adding a domain: checklist</h2>
+<ol>
+<li>Subclass <code>DomainPlugin</code>, set <code>name</code> and <code>description</code>.</li>
+<li>Write <code>@deterministic_op</code> handlers with typed arguments that return <code>OpOutcome</code>.</li>
+<li>Expose read-only <code>constants(state)</code> and <code>derive(...)</code> values that expressions should be able
+   to reference as <code>entity.attr</code>.</li>
+<li>Encode every invariant as an <code>axioms(...)</code> expression, so violations become named core
+   clauses the model can repair. Use <code>preconditions(...)</code> for checks that need state lookups
+   or Python logic.</li>
+<li>Optionally add <code>macros()</code>, <code>prompt_guide()</code>, <code>turn_guidance()</code> and <code>mock_rules()</code> (for
+   offline tests).</li>
+<li>Register it under <code>nesy.domains</code> and run it through <code>create_orchestrator(MyDomain(), config=EngineConfig(backend="mock"))</code>.</li>
+</ol>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="05-state-and-memory.html"><small>← Previous</small><strong>05 · State &amp; Memory</strong></a>
+      <a class="next" href="07-interfaces.html"><small>Next →</small><strong>07 · Interfaces &amp; Ops</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/06-domains.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/06-domains.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#the-plugin-contract">The plugin contract</a></li><li class="lvl-3"><a href="#operations-deterministic_op">Operations: @deterministic_op</a></li><li class="lvl-3"><a href="#hooks-and-when-they-run">Hooks and when they run</a></li><li class="lvl-3"><a href="#discovery-registryloaderpy">Discovery (registry/loader.py)</a></li><li class="lvl-2"><a href="#drawing-domainsdrawing">drawing (domains/drawing/)</a></li><li class="lvl-2"><a href="#scheduling-domainsscheduling">scheduling (domains/scheduling/)</a></li><li class="lvl-2"><a href="#engineering-domainsengineering">engineering (domains/engineering/)</a></li><li class="lvl-2"><a href="#adding-a-domain-checklist">Adding a domain: checklist</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

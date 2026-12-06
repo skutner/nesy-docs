@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>01 Overview — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link active" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="01-overview">01 Overview</h1>
+<h2 id="design-principle-the-model-formalizes-the-solvers-decide">Design principle: the model formalizes, the solvers decide</h2>
+<p>The engine draws a hard line between neural and symbolic work.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>The language model does</th>
+<th>Deterministic code does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reads the utterance and resolves references (&ldquo;its&rdquo;, &ldquo;that meeting&rdquo;, &ldquo;the first rectangle&rdquo;) against the world-state table, recording each one in <code>coreference_map</code></td>
+<td>Validates the plan against a closed JSON schema and checks every op name, argument, <code>$var</code> and entity id</td>
+</tr>
+<tr>
+<td>Picks a solver and declares unknowns as <code>variables</code></td>
+<td>Parses every expression in an AST sandbox (no <code>eval</code>/<code>exec</code> anywhere in <code>src/</code>)</td>
+</tr>
+<tr>
+<td>States relations as <code>constraints</code> with strengths</td>
+<td>Checks dimensional consistency and inserts exact unit conversion factors</td>
+</tr>
+<tr>
+<td>Lists the <code>operations</code> to run, with <code>$var</code> references in their arguments</td>
+<td>Solves, re-verifies the answer, explains UNSAT with a Z3 core, runs domain handlers in a transaction</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>SYSTEM_RULES</code> in <code>src/nesy/llm/prompting.py</code> states the first rule to the model directly:
+never compute coordinates, sums, schedules, unit conversions or any arithmetic.</p>
+<h2 id="component-map">Component map</h2>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
+  subgraph IF[Interfaces]
+    CLI[&quot;cli.py&lt;br/&gt;Typer: demo, repl, run, tools, bench, mcp&quot;]
+    MCP[&quot;mcp_server.py&lt;br/&gt;JSON-RPC 2.0 on stdio&quot;]
+    DEMO[&quot;demo.py&lt;br/&gt;5 sections, 22 checks&quot;]
+  end
+  ENG[&quot;engine.py&lt;br/&gt;create_orchestrator · create_backend&quot;]
+  CFG[&quot;config.py&lt;br/&gt;EngineConfig.from_env&quot;]
+  ORCH[&quot;loop/orchestrator.py&lt;br/&gt;Orchestrator.run_turn / execute_plan&quot;]
+  subgraph NEURAL[Neural layer]
+    LLM[&quot;llm/&lt;br/&gt;MLXOutlinesBackend · OpenAICompatibleBackend · DeterministicMockBackend&quot;]
+    PR[&quot;llm/prompting.py&lt;br/&gt;system rules · user prompt · closed plan schema&quot;]
+  end
+  subgraph VERIFY[Verification]
+    SCH[&quot;core/schemas.py&lt;br/&gt;FormalPlan · SolverResult · feedback&quot;]
+    AST[&quot;core/ast_sandbox.py&lt;br/&gt;whitelist · macros · exact folding · ExprBuilder&quot;]
+    UNITS[&quot;solvers/units.py&lt;br/&gt;Pint normalization&quot;]
+    HUB[&quot;solvers/hub.py&lt;br/&gt;SolverHub: dispatch + re-verify&quot;]
+    BR[&quot;kiwi · z3 · ortools · sympy_pint · direct&quot;]
+    EQ[&quot;loop/equivalence.py&lt;br/&gt;EquivalenceChecker&quot;]
+  end
+  subgraph STATE[One SQLite connection]
+    WS[&quot;state/world_state.py&lt;br/&gt;entities · turns · commands · savepoints&quot;]
+    SM[&quot;state/skill_memory.py&lt;br/&gt;FTS5 tools + verified skills&quot;]
+  end
+  subgraph DOM[Domain plugins]
+    REG[&quot;registry/&lt;br/&gt;DomainPlugin · @deterministic_op · entry points&quot;]
+    D1[drawing]
+    D2[scheduling]
+    D3[engineering]
+  end
+  CLI --&gt; ENG
+  MCP --&gt; ENG
+  DEMO --&gt; ENG
+  CFG --&gt; ENG
+  ENG --&gt;|builds| ORCH
+  ORCH --&gt;|GenerationRequest| LLM
+  PR --&gt; LLM
+  ORCH --&gt;|validate| SCH
+  ORCH --&gt;|prepare| AST
+  AST --&gt; UNITS
+  ORCH --&gt;|solve| HUB
+  HUB --&gt; BR
+  ORCH --&gt;|second sample| EQ
+  ORCH --&gt;|checkpoint / commit / rollback| WS
+  ORCH --&gt;|top-k tools, examples, record_skill| SM
+  ORCH --&gt;|axioms, preconditions, execute| REG
+  REG --- D1 &amp; D2 &amp; D3</pre></div>
+<p>Dependencies point one way (module-level imports, checked with <code>grep</code> on 2026-12-06):</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Imports from</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>core/</code></td>
+<td>only <code>core/</code></td>
+</tr>
+<tr>
+<td><code>solvers/</code></td>
+<td><code>core/</code></td>
+</tr>
+<tr>
+<td><code>state/</code></td>
+<td><code>core/</code></td>
+</tr>
+<tr>
+<td><code>registry/</code></td>
+<td><code>core/</code>, <code>state/</code></td>
+</tr>
+<tr>
+<td><code>llm/</code></td>
+<td><code>core/</code>, <code>state/</code>, <code>config</code></td>
+</tr>
+<tr>
+<td><code>domains/</code></td>
+<td><code>core/</code>, <code>registry/</code>, <code>state/</code>, <code>llm/</code> (mock rules), <code>solvers/</code> (unit conversion in engineering)</td>
+</tr>
+<tr>
+<td><code>loop/</code></td>
+<td>everything above</td>
+</tr>
+</tbody>
+</table></div>
+<p>Domains never import the orchestrator, and nothing below <code>loop/</code> imports it either.</p>
+<h2 id="module-inventory">Module inventory</h2>
+<p>Line counts are from the working tree on 2026-12-06 (14,596 lines in <code>src/nesy/</code>).</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Module</th>
+<th style="text-align: right;">Lines</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Loop</td>
+<td><code>loop/orchestrator.py</code></td>
+<td style="text-align: right;">1159</td>
+<td><code>Orchestrator</code>: context building, Generate, Verify, Repair, dry run, ambiguity, commit. <code>TurnResult</code>, <code>AttemptRecord</code>, <code>VerifiedPlan</code></td>
+</tr>
+<tr>
+<td>Loop</td>
+<td><code>loop/equivalence.py</code></td>
+<td style="text-align: right;">748</td>
+<td><code>EquivalenceChecker.check</code>: structural compare, Z3 equivalence query, witness, clarification question</td>
+</tr>
+<tr>
+<td>Core</td>
+<td><code>core/ast_sandbox.py</code></td>
+<td style="text-align: right;">1144</td>
+<td><code>validate_expression</code>, node whitelist, macros, exact rational folding, <code>ExprBuilder</code>, <code>compile_expr</code></td>
+</tr>
+<tr>
+<td>Core</td>
+<td><code>core/schemas.py</code></td>
+<td style="text-align: right;">292</td>
+<td>Pydantic models: <code>FormalPlan</code>, <code>SymbolicVar</code>, <code>ConstraintSpec</code>, <code>OperationCall</code>, <code>SolverResult</code>, <code>VerificationFeedback</code>, <code>AmbiguityReport</code>, <code>ToolSpec</code></td>
+</tr>
+<tr>
+<td>Core</td>
+<td><code>core/errors.py</code></td>
+<td style="text-align: right;">142</td>
+<td><code>NesyError</code> and eleven direct subclasses</td>
+</tr>
+<tr>
+<td>Core</td>
+<td><code>core/refs.py</code></td>
+<td style="text-align: right;">42</td>
+<td><code>$var</code> / <code>$var.si</code> / <code>$$literal</code> argument references</td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/base.py</code></td>
+<td style="text-align: right;">422</td>
+<td><code>SolveProblem</code>, <code>TrackedConstraint</code>, <code>SolverBridge</code>, tolerant re-verification numerics</td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/hub.py</code></td>
+<td style="text-align: right;">403</td>
+<td><code>SolverHub</code> (dispatch, <code>_postprocess</code>, <code>_verify_and_enrich</code>, Kiwi noise confirmation), <code>DirectBridge</code></td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/kiwi_bridge.py</code></td>
+<td style="text-align: right;">265</td>
+<td>Cassowary linear layout with lexicographic soft tiers</td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/z3_bridge.py</code></td>
+<td style="text-align: right;">581</td>
+<td><code>Z3Builder</code>, tracked assertions, minimal cores, <code>Optimize</code>, <code>check_feasible</code>, <code>diagnose_unsat</code></td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/ortools_bridge.py</code></td>
+<td style="text-align: right;">894</td>
+<td>CP-SAT with reified constraints, staged lexicographic optimization, domain clamping</td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/sympy_pint_bridge.py</code></td>
+<td style="text-align: right;">837</td>
+<td>Exact algebra with degree limits, a timed interrupt and unique-solution enforcement</td>
+</tr>
+<tr>
+<td>Solvers</td>
+<td><code>solvers/units.py</code></td>
+<td style="text-align: right;">551</td>
+<td>Pint parsing, dimensional checks, exact conversion factors, integer-preserving scaling</td>
+</tr>
+<tr>
+<td>State</td>
+<td><code>state/world_state.py</code></td>
+<td style="text-align: right;">642</td>
+<td>SQLite entities, turn log, command tape, recency, savepoints, prompt table</td>
+</tr>
+<tr>
+<td>State</td>
+<td><code>state/skill_memory.py</code></td>
+<td style="text-align: right;">387</td>
+<td>FTS5/BM25 tool retrieval and verified <code>(intent → FormalPlan)</code> templates</td>
+</tr>
+<tr>
+<td>Registry</td>
+<td><code>registry/domain.py</code></td>
+<td style="text-align: right;">321</td>
+<td><code>DomainPlugin</code>, <code>@deterministic_op</code>, <code>OpContext</code>, <code>OpOutcome</code>, <code>EntityUpdate</code></td>
+</tr>
+<tr>
+<td>Registry</td>
+<td><code>registry/loader.py</code></td>
+<td style="text-align: right;">111</td>
+<td><code>DomainRegistry</code>, built-ins plus the <code>nesy.domains</code> entry-point group</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td><code>llm/prompting.py</code></td>
+<td style="text-align: right;">407</td>
+<td>System rules, user prompt, closed per-domain plan schema, JSON extraction</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td><code>llm/mock_backend.py</code></td>
+<td style="text-align: right;">334</td>
+<td><code>DeterministicMockBackend</code>, <code>MockRule</code>, <code>MockContext</code>, fault injectors</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td><code>llm/openai_compat.py</code> + <code>_http_transport.py</code></td>
+<td style="text-align: right;">175 + 71</td>
+<td><code>response_format: json_schema</code> client, HTTP in an isolated child process</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td><code>llm/mlx_backend.py</code></td>
+<td style="text-align: right;">174</td>
+<td>Lazy <code>mlx_lm</code> + Outlines JSON-schema logits processor</td>
+</tr>
+<tr>
+<td>LLM</td>
+<td><code>llm/base.py</code></td>
+<td style="text-align: right;">148</td>
+<td><code>StructuredLLMBackend</code>, <code>GenerationRequest</code>, <code>RawGeneration</code></td>
+</tr>
+<tr>
+<td>Domains</td>
+<td><code>domains/drawing/</code></td>
+<td style="text-align: right;">549 + 436 + 150</td>
+<td>Canvas plugin, offline parser, SVG renderer</td>
+</tr>
+<tr>
+<td>Domains</td>
+<td><code>domains/scheduling/</code></td>
+<td style="text-align: right;">498 + 261</td>
+<td>Calendar plugin and offline parser</td>
+</tr>
+<tr>
+<td>Domains</td>
+<td><code>domains/engineering/</code></td>
+<td style="text-align: right;">512 + 170</td>
+<td>Sizing and budget plugin and offline parser</td>
+</tr>
+<tr>
+<td>Surfaces</td>
+<td><code>mcp_server.py</code></td>
+<td style="text-align: right;">628</td>
+<td><code>NesyMCPServer</code>, session cache, tool catalogue</td>
+</tr>
+<tr>
+<td>Surfaces</td>
+<td><code>demo.py</code></td>
+<td style="text-align: right;">604</td>
+<td><code>run_demo</code> and its 22 checks</td>
+</tr>
+<tr>
+<td>Surfaces</td>
+<td><code>cli.py</code></td>
+<td style="text-align: right;">355</td>
+<td>Typer app</td>
+</tr>
+<tr>
+<td>Wiring</td>
+<td><code>engine.py</code>, <code>config.py</code>, <code>__init__.py</code></td>
+<td style="text-align: right;">65 + 75 + 33</td>
+<td><code>create_orchestrator</code>, <code>EngineConfig</code>, schema re-exports</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="invariants-the-code-enforces">Invariants the code enforces</h2>
+<ul>
+<li><strong>No dynamic code execution.</strong> <code>tests/test_ast_sandbox.py::test_source_tree_never_calls_eval_or_exec</code>
+  parses every file under <code>src/</code> and fails on calls to <code>eval</code>, <code>exec</code>, <code>compile</code> or <code>__import__</code>.</li>
+<li><strong>Verification never mutates state.</strong> All Verify stages run before any savepoint is
+  opened. Only <code>Orchestrator._apply</code> writes, and it always wraps the write in a savepoint.</li>
+<li><strong>No partial turns.</strong> Any exception during execution or finalization rolls the savepoint
+  back, including the command tape, the turn log and the skill template (skill memory shares
+  the connection).</li>
+<li><strong>No unexplained UNSAT.</strong> A bridge that cannot get a Z3 unsat core for an infeasible
+  problem reports <code>ERROR</code>, not <code>UNSAT</code>.</li>
+<li><strong>No unchecked SAT.</strong> <code>SolverHub.solve</code> re-verifies every <code>sat</code>/<code>optimal</code> answer and
+  downgrades it to <code>ERROR</code> if a required constraint or bound fails.</li>
+<li><strong>Axioms cannot be switched off by the model.</strong> Plans may not use the reserved constraint
+  id prefixes <code>axiom:</code>, <code>bound:</code>, <code>domain:</code>, <code>hint:</code>, <code>si:</code>
+  (<code>RESERVED_ID_PREFIXES</code> in <code>loop/orchestrator.py</code>), and colliding axiom ids are renamed.</li>
+<li><strong>Strict numbers.</strong> Non-finite floats are rejected in plans, configs, tool arguments and
+  the JSON the engine writes.</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="readme.html"><small>← Previous</small><strong>Project README</strong></a>
+      <a class="next" href="02-turn-lifecycle.html"><small>Next →</small><strong>02 · Turn Lifecycle</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/01-overview.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/01-overview.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#design-principle-the-model-formalizes-the-solvers-decide">Design principle: the model formalizes, the solvers decide</a></li><li class="lvl-2"><a href="#component-map">Component map</a></li><li class="lvl-2"><a href="#module-inventory">Module inventory</a></li><li class="lvl-2"><a href="#invariants-the-code-enforces">Invariants the code enforces</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>

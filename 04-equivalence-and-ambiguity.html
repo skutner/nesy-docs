@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>04 Equivalence and ambiguity — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link active" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="04-equivalence-and-ambiguity">04 Equivalence and ambiguity</h1>
+<p>An utterance is ambiguous when two independent, individually valid formalizations of it
+would change the world differently. <code>nesy</code> detects this by sampling a second plan and asking
+Z3 whether the two can produce different operation arguments.</p>
+<p>The checker is <code>EquivalenceChecker(tolerance=1e-9, timeout_ms=…)</code> in
+<code>src/nesy/loop/equivalence.py</code>. The orchestrator builds it with <code>config.solver_timeout_ms</code>
+(10,000 by default) and calls it from <code>Orchestrator._ambiguity</code> (see
+<a href="02-turn-lifecycle.html#ambiguity-checking-optional">02</a> for when).</p>
+<h2 id="the-decision">The decision</h2>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
+  IN[&quot;check(A, B, existing_entities)&quot;] --&gt; ST[&quot;_structure: op count, op names,&lt;br/&gt;entity ids, concrete argument leaves&quot;]
+  ST --&gt;|concrete difference| SR[&quot;structural · not equivalent · blocking&quot;]
+  ST --&gt;|only symbolic leaves differ| EF[&quot;_effective(A, &#x27;A__&#x27;) and _effective(B, &#x27;B__&#x27;)&lt;br/&gt;private Z3 namespaces&quot;]
+  EF --&gt; PIN[&quot;pin free variables to the solver&#x27;s choice&quot;]
+  PIN --&gt; Q[&quot;Z3: E_A ∧ E_B ∧ ⋁ (argA ≠ argB)&quot;]
+  Q --&gt;|unsat| EQ[&quot;equivalent&lt;br/&gt;z3-proof, or z3-pinned if anything was pinned&quot;]
+  Q --&gt;|sat| W[&quot;z3-witness · not equivalent · blocking&lt;br/&gt;model values → clarification question&quot;]
+  Q --&gt;|unknown, Z3/compile/arith error| CO[&quot;concrete: compare computed args&lt;br/&gt;blocking if they differ&quot;]</pre></div>
+<h3 id="1-structural-comparison-_structure">1. Structural comparison (<code>_structure</code>)</h3>
+<p>Operations are compared position by position: count, <code>op_name</code>, entity id, and every
+flattened argument leaf. New entity ids are alpha-renamed consistently between the two plans
+(both may call a new circle <code>circle_2</code> or something else); existing entity ids must match
+exactly. Leaves that are <code>$var</code> references are deferred to the symbolic stage. Any concrete
+mismatch returns <code>method="structural"</code> immediately.</p>
+<h3 id="2-effective-specifications-_effective">2. Effective specifications (<code>_effective</code>)</h3>
+<p>Each plan is rebuilt in a private Z3 namespace (<code>A__…</code>, <code>B__…</code>) as the set of facts its
+solver actually committed to:</p>
+<ol>
+<li>variable bounds and all <code>required</code> constraints (if these alone are unsatisfiable the check
+   is undecided);</li>
+<li>the objective fixed at its value, when the result was <code>OPTIMAL</code>;</li>
+<li>tier by tier (<code>strong</code>, <code>medium</code>, <code>weak</code>, then hints), each soft constraint that was
+   satisfied in the solver&rsquo;s result and is still exactly consistent with what has been added.
+   If another subset of the same tier, of equal or larger size, would also be satisfiable,
+   the tie is recorded as a pin (<code>"A:strong-tie"</code>).</li>
+</ol>
+<h3 id="3-pinning">3. Pinning</h3>
+<p>For each symbolic argument, the solver&rsquo;s chosen value is pinned if it is not already uniquely
+determined by the spec (booleans and integers exactly, reals within a tolerance band). Pins
+are listed in <code>AmbiguityReport.pinned</code> and turn a <code>z3-proof</code> into a <code>z3-pinned</code>: the plans
+agree, given the solver&rsquo;s deterministic choice for variables the plan left free.</p>
+<h3 id="4-the-query">4. The query</h3>
+<p>For each symbolic leaf pair, a disjunct says the values differ (<code>!=</code> for booleans and
+integers; for reals, the difference exceeds the tolerance both absolutely and relative to
+each side). Z3 then checks <code>spec_A ∧ spec_B ∧ Or(disjuncts)</code>:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Z3 says</th>
+<th>Method</th>
+<th>Meaning</th>
+<th>Blocks commit?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>unsat</code>, no pins</td>
+<td><code>z3-proof</code></td>
+<td>No pair of models can disagree</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>unsat</code>, pins</td>
+<td><code>z3-pinned</code></td>
+<td>Equivalent given the solver&rsquo;s free choices</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>sat</code></td>
+<td><code>z3-witness</code></td>
+<td>The model is a concrete counterexample</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td><code>unknown</code> or an exception</td>
+<td>falls back to <code>concrete</code></td>
+<td>Compare the actually computed arguments</td>
+<td><strong>Yes</strong>, if they differ</td>
+</tr>
+<tr>
+<td>(concrete mismatch earlier)</td>
+<td><code>structural</code></td>
+<td>Different ops, entities or literals</td>
+<td><strong>Yes</strong></td>
+</tr>
+<tr>
+<td>(second sample never verified)</td>
+<td><code>inconclusive</code></td>
+<td>Produced by the orchestrator, not the checker</td>
+<td>No: first plan commits</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>BLOCKING_METHODS = ("structural", "z3-witness", "concrete")</code>.</p>
+<h2 id="from-witness-to-question">From witness to question</h2>
+<p>The witness keys are <code>&lt;entity or op&gt;#&lt;op index&gt;.&lt;arg path&gt;</code>, with values for interpretation
+A and B. <code>_report</code> turns the plans&rsquo; differing constraints into readable interpretations and
+asks the user to choose (at most six differences are listed).</p>
+<p>Observed with <code>check_ambiguity</code> on, after the first two canonical drawing turns:</p>
+<pre><code class="language-text">utterance: draw a small circle next to it
+status:    ambiguous   method: z3-witness   check_ms: ≈ 7
+question:  Your request 'draw a small circle next to it' is ambiguous. Interpretation A: on
+           the right of circle_1. Interpretation B: on the left of circle_1. They produce
+           different results (circle_2.cx: 252 vs 100). Which one did you mean?
+witness:   A: circle_2#0.cx = 252, cy = 40, r = 20
+           B: circle_2#0.cx = 100, cy = 40, r = 20
+</code></pre>
+<p>The next utterance in the same session, &ldquo;draw an ellipse above it&rdquo;, committed with
+<code>method="z3-proof"</code>: both samples formalized &ldquo;above&rdquo; the same way.</p>
+<h2 id="ambiguityreport-coreschemaspy"><code>AmbiguityReport</code> (<code>core/schemas.py</code>)</h2>
+<p><code>equivalent: bool</code>, <code>method</code>, <code>differences: list[ArgDifference]</code> (<code>op_index, op_name,
+entity_id, arg, value_a, value_b</code>), <code>witness</code>, <code>interpretation_a</code>, <code>interpretation_b</code>,
+<code>question</code>, <code>pinned</code>, <code>check_ms</code>.</p>
+<h2 id="edge-cases-the-checker-handles">Edge cases the checker handles</h2>
+<ul>
+<li>different operation counts or op names at the same index (structural)</li>
+<li>omitted arguments compared against the op&rsquo;s validated default</li>
+<li>empty dicts and lists; lists of different length are compared as one leaf</li>
+<li>reals that an argument model coerces to integers (<code>IsInt</code> / <code>ToInt</code> in the Z3 term)</li>
+<li>unit-suffixed references multiplied by their SI factor</li>
+<li><code>$$</code>-escaped literals treated as literals, not references</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="03-verification-and-solvers.html"><small>← Previous</small><strong>03 · Verification &amp; Solvers</strong></a>
+      <a class="next" href="05-state-and-memory.html"><small>Next →</small><strong>05 · State &amp; Memory</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/04-equivalence-and-ambiguity.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/04-equivalence-and-ambiguity.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#the-decision">The decision</a></li><li class="lvl-3"><a href="#1-structural-comparison-_structure">1. Structural comparison (_structure)</a></li><li class="lvl-3"><a href="#2-effective-specifications-_effective">2. Effective specifications (_effective)</a></li><li class="lvl-3"><a href="#3-pinning">3. Pinning</a></li><li class="lvl-3"><a href="#4-the-query">4. The query</a></li><li class="lvl-2"><a href="#from-witness-to-question">From witness to question</a></li><li class="lvl-2"><a href="#ambiguityreport-coreschemaspy">AmbiguityReport (core/schemas.py)</a></li><li class="lvl-2"><a href="#edge-cases-the-checker-handles">Edge cases the checker handles</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>

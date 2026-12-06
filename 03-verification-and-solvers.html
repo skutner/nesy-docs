@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>03 Verification and solvers — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link active" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="03-verification-and-solvers">03 Verification and solvers</h1>
+<h2 id="the-formalplan-contract-coreschemaspy">The <code>FormalPlan</code> contract (<code>core/schemas.py</code>)</h2>
+<p>All plan models inherit from <code>_Strict</code> (<code>extra="forbid"</code>), so an unknown key is a schema error.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Fields</th>
+<th>Validation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FormalPlan</code></td>
+<td><code>coreference_map: dict[str,str]</code>, <code>solver: BackendSolver</code>, <code>variables</code>, <code>constraints</code>, <code>objective: ObjectiveSpec \| None</code>, <code>operations</code> (at least one)</td>
+<td>No duplicate variable names, no duplicate constraint ids</td>
+</tr>
+<tr>
+<td><code>SymbolicVar</code></td>
+<td><code>name</code>, <code>sort</code> (<code>real</code> | <code>int</code> | <code>bool</code>), <code>unit</code>, <code>lower_bound</code>, <code>upper_bound</code>, <code>default_hint</code></td>
+<td>Identifier, no <code>__</code> prefix, not a Python keyword, finite, |v| ≤ 1e30, lower ≤ upper, bool variables carry no unit or bounds</td>
+</tr>
+<tr>
+<td><code>ConstraintSpec</code></td>
+<td><code>id</code>, <code>expr</code> (1–2000 chars), <code>strength</code> (<code>required</code> default, <code>strong</code>, <code>medium</code>, <code>weak</code>), <code>description</code></td>
+<td>id pattern; reserved prefixes are rejected later by the orchestrator</td>
+</tr>
+<tr>
+<td><code>ObjectiveSpec</code></td>
+<td><code>sense</code> (<code>minimize</code> | <code>maximize</code>), <code>expr</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>OperationCall</code></td>
+<td><code>op_name</code>, <code>entity_id</code> (identifier, not <code>_</code>-prefixed, or null), <code>args</code></td>
+<td>Values are literals or <code>$var</code> / <code>$var.si</code> strings</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>BackendSolver</code> has five values: <code>kiwi</code>, <code>z3</code>, <code>ortools</code>, <code>sympy</code>, <code>direct</code>.</p>
+<p>Observed plan for &ldquo;draw a circle on its right&rdquo; (mock backend, turn 2). The model declares
+unknowns and relations; there is no computed coordinate anywhere:</p>
+<pre><code class="language-json">{
+ &quot;coreference_map&quot;: {&quot;its&quot;: &quot;rect_1&quot;},
+ &quot;solver&quot;: &quot;kiwi&quot;,
+ &quot;variables&quot;: [
+  {&quot;name&quot;: &quot;circle_1_cx&quot;, &quot;sort&quot;: &quot;real&quot;},
+  {&quot;name&quot;: &quot;circle_1_cy&quot;, &quot;sort&quot;: &quot;real&quot;},
+  {&quot;name&quot;: &quot;circle_1_r&quot;, &quot;sort&quot;: &quot;real&quot;, &quot;default_hint&quot;: 40.0}
+ ],
+ &quot;constraints&quot;: [
+  {&quot;id&quot;: &quot;c_right_of&quot;, &quot;expr&quot;: &quot;circle_1_cx - circle_1_r == rect_1.right + layout.gap&quot;,
+   &quot;strength&quot;: &quot;required&quot;, &quot;description&quot;: &quot;on the right of rect_1&quot;},
+  {&quot;id&quot;: &quot;c_align_y&quot;, &quot;expr&quot;: &quot;circle_1_cy == rect_1.cy&quot;,
+   &quot;strength&quot;: &quot;strong&quot;, &quot;description&quot;: &quot;vertically aligned with rect_1&quot;}
+ ],
+ &quot;operations&quot;: [
+  {&quot;op_name&quot;: &quot;draw_circle&quot;, &quot;entity_id&quot;: &quot;circle_1&quot;,
+   &quot;args&quot;: {&quot;cx&quot;: &quot;$circle_1_cx&quot;, &quot;cy&quot;: &quot;$circle_1_cy&quot;, &quot;r&quot;: &quot;$circle_1_r&quot;}}
+ ]
+}
+</code></pre>
+<p>Kiwi solved it to <code>cx=176, cy=40, r=40</code> (<code>120 + 16 + 40 = 176</code>).</p>
+<h3 id="closed-per-domain-decoding-schema-llmpromptingpyplan_json_schema">Closed per-domain decoding schema (<code>llm/prompting.py::plan_json_schema</code>)</h3>
+<p>The schema sent to constrained decoders is built from the retrieved tools, not from
+<code>FormalPlan</code> alone:</p>
+<ul>
+<li><code>operations.items</code> is an <code>anyOf</code> with one variant per tool, sorted by name so the grammar
+  is stable and cacheable.</li>
+<li>Each variant fixes <code>op_name</code> with <code>const</code>, and gives <code>args</code> its own object with
+  <code>additionalProperties: false</code>. An invented tool or argument name cannot be decoded.</li>
+<li><code>entity_id</code> is an identifier string or null; argument slots also accept <code>$var</code> strings.</li>
+<li>Each op&rsquo;s argument schema comes from <code>OperationSpec.input_schema()</code> in
+  <code>registry/domain.py</code>, which is also the MCP <code>inputSchema</code>.</li>
+</ul>
+<h2 id="reference-checks-orchestrator_check_references">Reference checks (<code>Orchestrator._check_references</code>)</h2>
+<p>Run after schema validation and before any expression is parsed:</p>
+<ul>
+<li>every <code>op_name</code> is a domain operation; every argument name exists on it</li>
+<li>ops marked <code>requires_existing</code> name an existing entity; ops that <code>create</code> do not reuse one</li>
+<li>every <code>$var</code> is declared; <code>$var.si</code> only on variables with a unit, and never for <code>ortools</code></li>
+<li>no <code>NaN</code>/<code>Infinity</code> anywhere</li>
+<li>constraint ids do not start with <code>axiom:</code>, <code>bound:</code>, <code>domain:</code>, <code>hint:</code>, <code>si:</code></li>
+<li>every <code>coreference_map</code> target is a known entity id</li>
+<li>literal arguments type-check against the op&rsquo;s Pydantic model (<code>_literal_arg_problems</code>)</li>
+</ul>
+<h2 id="the-ast-sandbox-coreast_sandboxpy">The AST sandbox (<code>core/ast_sandbox.py</code>)</h2>
+<p><code>validate_expression(text, scope, expected)</code> is the single entry point. The steps, in order:</p>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart LR
+  S[expr string] --&gt; L{≤ 2000 chars}
+  L --&gt; P[&quot;ast.parse(mode=&#x27;eval&#x27;)&quot;]
+  P --&gt; N{≤ 400 nodes}
+  N --&gt; M[&quot;_MacroExpander&lt;br/&gt;≤ 64 expansions&quot;]
+  M --&gt; C[&quot;_Checker&lt;br/&gt;whitelist + types&quot;]
+  C --&gt; T{expected type&lt;br/&gt;BOOL / NUMERIC}
+  T --&gt; F[&quot;_Folder&lt;br/&gt;exact rational folding&quot;]
+  F --&gt; VE[ValidatedExpr]
+  VE --&gt; U[&quot;units.normalize_problem_units&quot;]
+  U --&gt; B[&quot;ExprBuilder → Z3 / Kiwi / CP-SAT / SymPy objects&quot;]</pre></div>
+<p><strong>Allowed syntax.</strong> Anything not listed is rejected with &ldquo;X nodes are not allowed&rdquo;.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Node</th>
+<th>Allowed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Constants</td>
+<td><code>int</code>, <code>float</code>, <code>bool</code>; finite; |v| ≤ 1e30</td>
+</tr>
+<tr>
+<td>Names</td>
+<td>declared variables, scalar constants</td>
+</tr>
+<tr>
+<td>Attributes</td>
+<td>exactly <code>entity.attr</code>, both parts known, no <code>_</code> prefix; read-only</td>
+</tr>
+<tr>
+<td>Unary</td>
+<td><code>-</code>, <code>+</code>, <code>not</code></td>
+</tr>
+<tr>
+<td>Binary</td>
+<td><code>+ - * / ** %</code>; exponent must be a literal with |e| ≤ 16; division by literal zero rejected</td>
+</tr>
+<tr>
+<td>Boolean</td>
+<td><code>and</code>, <code>or</code></td>
+</tr>
+<tr>
+<td>Compare</td>
+<td><code>== != &lt; &lt;= &gt; &gt;=</code>; equality needs matching types, ordering needs numbers</td>
+</tr>
+<tr>
+<td>Calls</td>
+<td>direct calls only, no <code>*args</code>/<code>**kwargs</code>: <code>Abs</code>, <code>Min</code>, <code>Max</code>, <code>Implies</code>, <code>IsInteger</code>, <code>NoOverlap2D(x1,y1,w1,h1,x2,y2,w2,h2, gap=0)</code>, <code>NoOverlap(s1,d1,s2,d2,…, gap=0)</code>, <code>AllDifferent</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>$var</code> never appears inside an expression: <code>$</code> is not Python syntax, so the parser rejects
+it. Expressions use bare variable names; <code>$var</code> is only for operation arguments.</p>
+<p><strong>Domain macros.</strong> A <code>MacroSpec(name, params, template, doc)</code> is validated at construction in
+a scope that contains only its own parameters, so a template cannot reach entities, other
+names or other macros. <code>_MacroExpander</code> substitutes arguments positionally with arity checks,
+caps expansions at 64 and caps the projected tree size. Scheduling defines <code>HM(h, m) = h * 60 + m</code>
+and <code>Hours(h) = h * 60</code>.</p>
+<p><strong>Exact constant folding.</strong> <code>exact()</code> turns a float into the <code>Fraction</code> of its <code>repr</code>, so
+<code>0.1</code> means 1/10 and <code>0.1 + 0.2 == 0.3</code> folds to true; <code>1 / 3</code> stays exact. Intermediate
+values are capped at 1024 bits (<code>MAX_EXACT_BITS</code>), with a float fallback. Entity attributes
+fold to constants.</p>
+<p><strong>Compilation.</strong> <code>compile_expr(vexpr, builder)</code> walks the validated tree with an
+<code>ExprBuilder</code>. Implementations: <code>Z3Builder</code>, <code>KiwiBuilder</code>, <code>CPSATBuilder</code>, <code>SympyBuilder</code>,
+and the evaluating <code>NumericBuilder</code> / <code>TolerantNumericBuilder</code> used for re-verification.
+Errors carry the AST node&rsquo;s column, and <code>ASTValidationError.render()</code> draws a caret under
+the offending span (see the AST feedback example in <a href="02-turn-lifecycle.html">02</a>).</p>
+<h2 id="units-solversunitspy">Units (<code>solvers/units.py</code>)</h2>
+<ul>
+<li><code>parse_unit</code> accepts a strict grammar: named Pint units joined by <code>*</code> or <code>/</code>, small integer
+  exponents, no parentheses, no offset units such as <code>degC</code>.</li>
+<li><code>normalize_problem_units</code> reads each variable&rsquo;s declared <code>unit</code>, records its SI factor in
+  <code>SolveProblem.unit_factors</code>, and walks every constraint and the objective with <code>_UnitWalker</code>.</li>
+<li><code>+</code>, <code>-</code>, <code>%</code>, comparisons and function arguments must agree in dimension, otherwise
+  <code>UnitDimensionError</code> (feedback stage <code>UNITS</code>). <code>*</code> and <code>/</code> compose units.</li>
+<li>Where units differ in scale, an <strong>exact</strong> conversion factor (a <code>Fraction</code> from a Pint
+  registry with <code>non_int_type=Fraction</code>) is multiplied into the AST, so each solver works in
+  the units the plan declared (<code>1 min = 1/60 hr</code>).</li>
+<li>With integer variables, the walker picks a scale whose factors are all integers and clears
+  common denominators in comparisons, <code>AllDifferent</code>, <code>NoOverlap</code> and <code>NoOverlap2D</code>.</li>
+<li><code>$var.si</code> in an operation argument resolves through a generated <code>var__si</code> alias variable
+  tied to <code>var</code> by an <code>si:&lt;var&gt;</code> constraint; the value comes from <code>SolverResult.si_bindings</code>.</li>
+</ul>
+<h2 id="solverhub-dispatch-and-trust-rules-solvershubpy"><code>SolverHub</code> dispatch and trust rules (<code>solvers/hub.py</code>)</h2>
+<p>The plan&rsquo;s own <code>solver</code> field picks the bridge. <code>SolverHub._create</code> maps <code>kiwi</code>, <code>z3</code>,
+<code>ortools</code>, <code>sympy</code> to their bridges and anything else to <code>DirectBridge</code>; bridges are created
+lazily and cached. (<code>DomainPlugin.default_solver</code> is declared on every plugin but nothing in
+<code>src/</code> or <code>tests/</code> reads it.)</p>
+<div class="mermaid-wrap"><pre class="mermaid">flowchart TB
+  P[SolveProblem] --&gt; B[&quot;bridge(plan.solver).solve&quot;]
+  B --&gt;|compile error / exception| ERR[ERROR]
+  B --&gt;|sat / optimal| RV[&quot;_postprocess → _verify_and_enrich&lt;br/&gt;re-check every required constraint and bound&quot;]
+  RV --&gt;|all hold| OK[SAT / OPTIMAL + soft, hints, objective, SI bindings]
+  RV --&gt;|Kiwi float noise only| CF[&quot;_confirm_noise: Z3 check_feasible near bindings&quot;]
+  CF --&gt;|confirmed| OK
+  CF --&gt;|Z3 proves infeasible| UNSAT
+  CF --&gt;|cannot confirm| ERR
+  RV --&gt;|real violation| ERR
+  B --&gt;|infeasible| DG[&quot;Z3 diagnose_unsat&lt;br/&gt;minimal unsat core&quot;]
+  DG --&gt;|core found| UNSAT[&quot;UNSAT + UnsatDiagnostic&quot;]
+  DG --&gt;|no proof| ERR</pre></div>
+<ul>
+<li><code>SolverBridge.solve</code> never raises: <code>SolverCompileError</code> and any other exception become
+  <code>SolveStatus.ERROR</code>.</li>
+<li><strong>Every SAT answer is re-verified.</strong> Non-Kiwi bindings must satisfy every required
+  constraint within <code>VERIFY_TOLERANCE = 1e-12</code> relative to the propagated error magnitude,
+  via <code>TolerantNumericBuilder</code> (exact values exactly; strict <code>&lt;</code>/<code>&gt;</code> exactly). Reals are
+  published rounded to 15 significant digits.</li>
+<li><strong>Kiwi gets a two-tier check.</strong> A constraint that holds exactly passes; one that holds only
+  within Kiwi&rsquo;s float noise (about 1e-8) needs <code>_confirm_noise</code>, in which Z3 must confirm a
+  feasible exact point close to the returned bindings.</li>
+<li><strong>Every UNSAT is explained by Z3.</strong> Z3 reports its own minimized core
+  (<code>assert_and_track</code>, <code>core.minimize</code>). Kiwi, CP-SAT, SymPy and Direct call
+  <code>diagnose_unsat</code>; if Z3 cannot prove the conflict, the result is <code>ERROR</code>, never <code>UNSAT</code>.</li>
+</ul>
+<h3 id="the-five-bridges">The five bridges</h3>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Bridge</th>
+<th>Problem class</th>
+<th>Strengths and objective</th>
+<th>Limits and special cases</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Kiwi</strong> (<code>kiwi_bridge.py</code>)</td>
+<td>Linear, real-valued layout</td>
+<td><code>required</code> = hard Cassowary constraints. <code>strong</code>, <code>medium</code>, <code>weak</code> solved tier by tier (<code>_lock_tier</code>: minimize the tier&rsquo;s total normalized violation, then cap it). <code>default_hint</code> = weak equality. No objective.</td>
+<td>Real sorts only; <code>or</code>, <code>not</code>, non-linear terms and calls raise <code>SolverCompileError</code>. <code>UnsatisfiableConstraint</code> → Z3 core.</td>
+</tr>
+<tr>
+<td><strong>Z3</strong> (<code>z3_bridge.py</code>)</td>
+<td>General SMT: booleans, disjunction, <code>Implies</code>, <code>NoOverlap*</code>, policies</td>
+<td>Hard constraints and bounds tracked for cores. Soft tiers via <code>Optimize.add_soft(expr, "1", level)</code>, then the objective, then hints.</td>
+<td>Minimal core on UNSAT. Unbounded or strict-bound objectives → <code>ERROR</code>. Hosts the shared <code>check_feasible</code> and <code>diagnose_unsat</code>.</td>
+</tr>
+<tr>
+<td><strong>CP-SAT</strong> (<code>ortools_bridge.py</code>)</td>
+<td>Integer scheduling and assignment</td>
+<td>Constraints reified; soft tiers, objective and hints optimized in staged lexicographic solves.</td>
+<td>Single worker, fixed seed, 10 s limit. Aux domains clamped to ±1e15; a clamped model reports <code>sat</code>, never <code>optimal</code>. Infeasible after clamping → Z3 recovery over the full model.</td>
+</tr>
+<tr>
+<td><strong>SymPy + Pint</strong> (<code>sympy_pint_bridge.py</code>)</td>
+<td>Exact algebra with physical units</td>
+<td><code>required</code> only; no objective, no booleans.</td>
+<td>Polynomial degree ≤ 6, Bézout bound ≤ 16, 5 s timed interrupt (<code>ITIMER_REAL</code> on the main thread, async exception elsewhere). Must find exactly one solution; several → <code>ERROR</code> listing them; none → Z3 confirms UNSAT.</td>
+</tr>
+<tr>
+<td><strong>Direct</strong> (<code>hub.py::DirectBridge</code>)</td>
+<td>Plain bindings <code>var == expr</code></td>
+<td>No search, no objective.</td>
+<td>Evaluates definitions in dependency order. A violated constraint goes to Z3: a proven conflict is <code>UNSAT</code> (with <code>fallback_solver="z3"</code>); a satisfiable one is <code>ERROR</code> (&ldquo;use solver &lsquo;z3&rsquo;&rdquo;).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="strength-semantics-all-solvers">Strength semantics (all solvers)</h3>
+<p>From strongest to weakest:</p>
+<ol>
+<li><code>required</code>: hard; violating it is UNSAT.</li>
+<li><code>strong</code> &gt; <code>medium</code> &gt; <code>weak</code>: soft, lexicographic, each tier ranked above the next.</li>
+<li>The <code>objective</code> (<code>minimize</code> / <code>maximize</code>).</li>
+<li><code>default_hint</code> values on variables.</li>
+</ol>
+<p>Soft constraints and hints that end up satisfied are reported in <code>SolverResult.satisfied_soft</code>,
+which the equivalence checker uses to rebuild each plan&rsquo;s effective specification.</p>
+<h2 id="solverresult"><code>SolverResult</code></h2>
+<p><code>status</code> (<code>sat</code>, <code>optimal</code>, <code>unsat</code>, <code>unknown</code>, <code>error</code>; <code>ok</code> is sat or optimal), <code>solver</code>,
+<code>bindings</code>, <code>si_bindings</code>, <code>objective_value</code>, <code>diagnostic</code> (<code>UnsatDiagnostic</code>: solver, message,
+<code>ConflictClause</code> list, <code>minimal</code> flag), <code>error</code>, <code>satisfied_soft</code>, <code>notes</code>, <code>compile_ms</code>,
+<code>solve_ms</code>, <code>fallback_solver</code>.</p>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="02-turn-lifecycle.html"><small>← Previous</small><strong>02 · Turn Lifecycle</strong></a>
+      <a class="next" href="04-equivalence-and-ambiguity.html"><small>Next →</small><strong>04 · Equivalence &amp; Ambiguity</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/03-verification-and-solvers.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/03-verification-and-solvers.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#the-formalplan-contract-coreschemaspy">The FormalPlan contract (core/schemas.py)</a></li><li class="lvl-3"><a href="#closed-per-domain-decoding-schema-llmpromptingpyplan_json_schema">Closed per-domain decoding schema (llm/prompting.py::plan_json_schema)</a></li><li class="lvl-2"><a href="#reference-checks-orchestrator_check_references">Reference checks (Orchestrator._check_references)</a></li><li class="lvl-2"><a href="#the-ast-sandbox-coreast_sandboxpy">The AST sandbox (core/ast_sandbox.py)</a></li><li class="lvl-2"><a href="#units-solversunitspy">Units (solvers/units.py)</a></li><li class="lvl-2"><a href="#solverhub-dispatch-and-trust-rules-solvershubpy">SolverHub dispatch and trust rules (solvers/hub.py)</a></li><li class="lvl-3"><a href="#the-five-bridges">The five bridges</a></li><li class="lvl-3"><a href="#strength-semantics-all-solvers">Strength semantics (all solvers)</a></li><li class="lvl-2"><a href="#solverresult">SolverResult</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>

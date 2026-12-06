@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>07 Interfaces and operations — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link active" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="07-interfaces-and-operations">07 Interfaces and operations</h1>
+<h2 id="llm-backends-srcnesyllm">LLM backends (<code>src/nesy/llm/</code>)</h2>
+<p>Every backend implements <code>StructuredLLMBackend.generate(request: GenerationRequest) -&gt;
+RawGeneration</code> (<code>llm/base.py</code>). The request carries the domain, utterance, system and user
+prompts, the closed JSON schema, retrieved tools and examples, prior feedback, the attempt and
+sample index, temperature, seed and <code>max_tokens</code>. <code>engine.create_backend</code> picks one from
+<code>EngineConfig.backend</code>:</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th><code>NESY_BACKEND</code></th>
+<th>Class</th>
+<th>How output is constrained</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mock</code> (default)</td>
+<td><code>DeterministicMockBackend</code></td>
+<td>Rules produce valid plans by construction</td>
+<td>Rule-based parser contributed by each domain (<code>MockRule(name, pattern, build, alternatives)</code>, <code>re.fullmatch</code> on the normalized utterance). <code>alternatives</code> supply the second sample for ambiguity tests. Fault injectors (<code>unknown_variable_fault</code>, <code>extra_constraint_fault</code>, <code>replace_constraint_fault</code>, <code>unsafe_expression_fault</code>, <code>malformed_json_fault</code>, <code>missing_field_fault</code>, <code>set_arg_fault</code>, <code>unknown_operation_fault</code>) break a plan until the matching repair signal appears in the feedback.</td>
+</tr>
+<tr>
+<td><code>mlx</code></td>
+<td><code>MLXOutlinesBackend</code></td>
+<td>Outlines JSON-schema logits processor compiled from the closed plan schema</td>
+<td><code>mlx_lm</code> and <code>outlines</code> imported lazily (<code>uv sync --extra mlx</code>). Chat template rendered with <code>enable_thinking=False</code> for Qwen3. Up to 16 compiled generators cached by schema. Without Outlines it falls back to unconstrained <code>mlx_lm.generate</code> and relies on Verify → Repair. No request timeout.</td>
+</tr>
+<tr>
+<td><code>openai</code></td>
+<td><code>OpenAICompatibleBackend</code></td>
+<td><code>response_format = {"type": "json_schema", "json_schema": {"name": "FormalPlan", "schema": …}}</code> (<code>strict</code> off by default)</td>
+<td>For vllm-mlx, LM Studio, Ollama. HTTP runs in a child process (<code>python -I -S llm/_http_transport.py</code>) that is killed at the deadline (<code>request_timeout_s</code>, default 180 s). Redirects refused, proxies bypassed only for loopback, 16 MiB response cap, API key sent as <code>Bearer</code> and redacted from errors. <code>seed = seed + sample_index</code>. Thinking/reasoning content parts are dropped.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="prompt-assembly-llmpromptingpy">Prompt assembly (<code>llm/prompting.py</code>)</h3>
+<ul>
+<li><strong>System prompt</strong> = <code>SYSTEM_RULES</code> (eight hard rules: no arithmetic by the model; resolve
+  references only against the WORLD STATE table and record them; the expression language; <code>$var</code>
+  arguments; how to choose a solver; ids and strengths; how new entities are referenced; emit only
+  this turn&rsquo;s operations) + <code>DOMAIN '&lt;name&gt;' CONVENTIONS</code> from <code>prompt_guide()</code> + an ambiguity
+  paragraph for the second sample.</li>
+<li><strong>User prompt</strong>, in order: the world-state table; <code>DOMAIN CONSTANTS (read-only)</code>;
+  <code>AVAILABLE OPERATIONS (top-k retrieved)</code>; <code>VERIFIED EXAMPLES</code> (if any); on a repair,
+  <code>PREVIOUS CANDIDATE TO REPAIR</code> and <code>YOUR PREVIOUS ATTEMPT FAILED VERIFICATION</code> with the last
+  two feedback items; <code>USER INSTRUCTION</code>. The orchestrator then appends <code>turn_guidance()</code>.</li>
+<li><strong>Output cleanup</strong> (<code>extract_json_text</code>): removes <code>&lt;think&gt;…&lt;/think&gt;</code> blocks and code fences
+  and picks the best balanced <code>{…}</code> object.</li>
+</ul>
+<h2 id="command-line-srcnesyclipy">Command line (<code>src/nesy/cli.py</code>)</h2>
+<p>Shared options: <code>--backend/-b</code> (<code>mock|openai|mlx</code>), <code>--model</code>, <code>--base-url</code>,
+<code>--check-ambiguity/--no-check-ambiguity</code>. Invalid configuration exits with code 2.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Options</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nesy demo</code></td>
+<td><code>--out-dir</code> (default <code>demo_out</code>)</td>
+<td>Runs <code>demo.run_demo</code>: five sections, writes SVG/JSON outputs, exits 1 if any check fails</td>
+</tr>
+<tr>
+<td><code>nesy repl</code></td>
+<td><code>--domain/-d</code> (default <code>drawing</code>), <code>--db</code>, <code>--session</code></td>
+<td>Interactive turns; meta-commands <code>:state</code>, <code>:tape</code>, <code>:tools</code>, <code>:save &lt;dir&gt;</code>, <code>:quit</code></td>
+</tr>
+<tr>
+<td><code>nesy run</code></td>
+<td>utterances…, <code>--domain</code>, <code>--json</code>, <code>--out-dir</code></td>
+<td>Runs turns in order; exits 1 if any failed</td>
+</tr>
+<tr>
+<td><code>nesy tools</code></td>
+<td><code>--domain</code>, <code>--query/-q</code>, <code>-k</code> (default 5), <code>--json</code></td>
+<td>BM25 tool ranking, or MCP tool schemas</td>
+</tr>
+<tr>
+<td><code>nesy bench</code></td>
+<td><code>-n</code> (default 20)</td>
+<td>Latency p50/p95/mean of the canonical drawing turns on the mock backend</td>
+</tr>
+<tr>
+<td><code>nesy mcp</code></td>
+<td>—</td>
+<td>MCP server on stdio</td>
+</tr>
+</tbody>
+</table></div>
+<p>Artifact writes go through <code>_safe_artifact_path</code>, which refuses paths outside the target directory.</p>
+<h2 id="mcp-server-srcnesymcp_serverpy">MCP server (<code>src/nesy/mcp_server.py</code>)</h2>
+<p>Newline-delimited JSON-RPC 2.0 on stdio.</p>
+<ul>
+<li><strong>Protocol versions</strong> <code>2025-06-18</code> (latest), <code>2025-03-26</code>, <code>2024-11-05</code>. <code>initialize</code>
+  echoes a supported requested version, otherwise answers with the latest.
+  <code>structuredContent</code> is included from <code>2025-06-18</code>. JSON-RPC batches are accepted only under
+  <code>2025-03-26</code>, and never for <code>initialize</code>.</li>
+<li><strong>Methods</strong> <code>initialize</code>, <code>ping</code>, <code>tools/list</code>, <code>tools/call</code>.</li>
+<li><strong>Input limits</strong> 16 MiB per line; <code>NaN</code>/<code>Infinity</code> rejected on input and never written.</li>
+<li><strong>Argument validation</strong> against each tool&rsquo;s advertised <code>inputSchema</code> with
+  <code>Draft202012Validator</code>, before any session is created or evicted.</li>
+</ul>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Tool</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nesy_list_domains</code></td>
+<td>Domains, descriptions, operation names</td>
+</tr>
+<tr>
+<td><code>nesy_run_turn</code></td>
+<td><code>run_turn(utterance, check_ambiguity)</code> in a session</td>
+</tr>
+<tr>
+<td><code>nesy_plan_schema</code></td>
+<td>The closed plan schema and system instructions, so the <strong>host model</strong> can write the <code>FormalPlan</code> itself</td>
+</tr>
+<tr>
+<td><code>nesy_execute_plan</code></td>
+<td>Verify and commit a host-written plan (<code>execute_plan</code>, no retries)</td>
+</tr>
+<tr>
+<td><code>nesy_world_state</code></td>
+<td>Entity snapshot and command tape (cold sessions read through <code>WorldState.inspect</code>)</td>
+</tr>
+<tr>
+<td><code>nesy_artifacts</code></td>
+<td>Domain artifacts (<code>drawing.svg</code>, <code>schedule.txt</code>, <code>engineering.txt</code>)</td>
+</tr>
+<tr>
+<td><code>&lt;domain&gt;.&lt;op&gt;</code></td>
+<td>One operation with literal arguments, run as a one-op <code>direct</code> plan</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Sessions.</strong> At most 32 (<code>MAX_SESSIONS</code>), keyed by <code>(domain, session_id)</code> in an LRU. With a
+persistent <code>NESY_DB</code> file the least recently used session is closed and evicted (it reloads
+from the database on reuse). With <code>:memory:</code> a new session past the limit is refused, so
+committed state is never silently dropped. Non-mock sessions share one lazily created backend,
+so MLX weights load once; mock backends are cached per domain.</p>
+<p>Example client configuration:</p>
+<pre><code class="language-json">{&quot;mcpServers&quot;: {&quot;nesy&quot;: {&quot;command&quot;: &quot;uv&quot;, &quot;args&quot;: [&quot;--directory&quot;, &quot;/path/to/research&quot;, &quot;run&quot;, &quot;nesy&quot;, &quot;mcp&quot;]}}}
+</code></pre>
+<h2 id="configuration-srcnesyconfigpy">Configuration (<code>src/nesy/config.py</code>)</h2>
+<p><code>EngineConfig.from_env(**overrides)</code>; explicit overrides (including CLI flags) win over the
+environment.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Environment</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>backend</code></td>
+<td><code>mock</code></td>
+<td><code>NESY_BACKEND</code></td>
+</tr>
+<tr>
+<td><code>model</code></td>
+<td><code>mlx-community/Qwen3-8B-4bit</code></td>
+<td><code>NESY_MODEL</code></td>
+</tr>
+<tr>
+<td><code>base_url</code></td>
+<td><code>http://localhost:8000/v1</code></td>
+<td><code>NESY_BASE_URL</code></td>
+</tr>
+<tr>
+<td><code>api_key</code></td>
+<td>none</td>
+<td><code>NESY_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>max_retries</code></td>
+<td>3 (0–10)</td>
+<td><code>NESY_MAX_RETRIES</code></td>
+</tr>
+<tr>
+<td><code>check_ambiguity</code></td>
+<td>false</td>
+<td><code>NESY_CHECK_AMBIGUITY</code> (strict boolean)</td>
+</tr>
+<tr>
+<td><code>db_path</code></td>
+<td><code>:memory:</code></td>
+<td><code>NESY_DB</code></td>
+</tr>
+<tr>
+<td><code>top_k_tools</code></td>
+<td>8 (1–64)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>top_k_examples</code></td>
+<td>3 (0–16)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>temperature</code> / <code>ambiguity_temperature</code></td>
+<td>0.0 / 0.4</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>seed</code></td>
+<td>0</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>solver_timeout_ms</code></td>
+<td>10,000 (≥ 100)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>max_tokens</code></td>
+<td>2048 (≥ 64)</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>request_timeout_s</code></td>
+<td>180 (OpenAI backend only)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="demo-srcnesydemopy">Demo (<code>src/nesy/demo.py</code>)</h2>
+<p><code>run_demo(out_dir, config)</code> forces <code>check_ambiguity=False</code>, <code>:memory:</code> and <code>max_retries=3</code>, then runs
+five sections. With the mock backend it reports 22 checks (all passing on 2026-12-06):</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Checks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>drawing (Kiwi)</td>
+<td>8: four turns commit, geometry of each shape, coreference, SVG well-formed with a flipped y-axis, tape equals the verified operations</td>
+</tr>
+<tr>
+<td>scheduling (CP-SAT)</td>
+<td>5: busy blocks, design review 10:30–11:30, &ldquo;right after that meeting&rdquo;, workshop, offsite rejected with a minimal core</td>
+</tr>
+<tr>
+<td>engineering (SymPy + Z3)</td>
+<td>4: cylinder bore, motor torque, VP sign-off forced, $900k blocked</td>
+</tr>
+<tr>
+<td>self-repair</td>
+<td>3: unknown variable repaired on attempt 2, off-canvas UNSAT repaired on attempt 2, repaired drawing identical to the fault-free one</td>
+</tr>
+<tr>
+<td>ambiguity</td>
+<td>2: &ldquo;next to it&rdquo; flagged with a Z3 witness, &ldquo;above it&rdquo; proven equivalent and committed</td>
+</tr>
+</tbody>
+</table></div>
+<p>Outputs: <code>demo_drawing.svg</code>, <code>demo_drawing.json</code>, <code>demo_scheduling.json</code>,
+<code>demo_engineering.json</code>, <code>demo_report.json</code>. The self-repair section needs the mock backend&rsquo;s
+fault injection, so live-model runs report 19 checks. The 2026-12-05 live logs in
+<code>demo_out/e2e-2026-12-05/final/</code> record Qwen3-8B-4bit 19/19, Qwen3-30B-A3B-Instruct-2507-4bit
+17/19 (the drawing &ldquo;its&rdquo; check and the motor torque check failed) and Qwen3-30B-A3B-4bit 18/19
+(the centred-square check failed). They were not re-run for these docs.</p>
+<h2 id="tests-tests">Tests (<code>tests/</code>)</h2>
+<p>421 tests run by default (all passing at 09:55 on 2026-12-06); 3 more are marked <code>live_llm</code> and are deselected unless
+<code>-m live_llm</code> is given.</p>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>test_ast_sandbox.py</code></td>
+<td>Sandbox whitelist, macros, malicious payloads, the source-tree <code>eval</code>/<code>exec</code> scan</td>
+</tr>
+<tr>
+<td><code>test_solvers_z3_kiwi.py</code></td>
+<td>Z3 cores, Kiwi strengths, timing</td>
+</tr>
+<tr>
+<td><code>test_solvers_ortools_sympy.py</code></td>
+<td>CP-SAT, SymPy, Pint</td>
+</tr>
+<tr>
+<td><code>test_solver_review.py</code></td>
+<td>CP-SAT and SymPy regressions</td>
+</tr>
+<tr>
+<td><code>test_world_state_and_memory.py</code></td>
+<td>Transactions, registry, schema export, FTS5/BM25</td>
+</tr>
+<tr>
+<td><code>test_session_review.py</code></td>
+<td>Legacy session keys, inspection, cold MCP reads</td>
+</tr>
+<tr>
+<td><code>test_modulo_repair_and_equiv.py</code></td>
+<td>Generate/Verify/Repair, rollback, equivalence</td>
+</tr>
+<tr>
+<td><code>test_drawing_multiturn.py</code></td>
+<td>Multi-turn drawing, SVG, repair</td>
+</tr>
+<tr>
+<td><code>test_scheduling_and_policy.py</code></td>
+<td>Scheduling and engineering turns</td>
+</tr>
+<tr>
+<td><code>test_engineering_generated_sizing.py</code></td>
+<td>Independent sizing check on generated plans</td>
+</tr>
+<tr>
+<td><code>test_domain_review.py</code></td>
+<td>Equivalence, scheduling, budget, plugin discovery</td>
+</tr>
+<tr>
+<td><code>test_demo_semantics.py</code></td>
+<td>Demo gates through the production solvers</td>
+</tr>
+<tr>
+<td><code>test_interface_review.py</code></td>
+<td>JSON extraction, proxy selection, MCP batches, session capacity, repair schema</td>
+</tr>
+<tr>
+<td><code>test_cli_mcp.py</code></td>
+<td>CLI commands, MCP JSON-RPC, the README <code>ShelfDomain</code> example</td>
+</tr>
+<tr>
+<td><code>test_review_regressions.py</code>, <code>test_audit_regressions.py</code>, <code>test_deep_audit_fixes.py</code></td>
+<td>Regressions from earlier reviews: transactions, axiom bypass, solvers, units, schema</td>
+</tr>
+<tr>
+<td><code>test_live_mlx.py</code></td>
+<td><code>live_llm</code>: canonical drawing, scheduling, engineering against a real model</td>
+</tr>
+</tbody>
+</table></div>
+<pre><code class="language-bash">uv run pytest -v
+uv run ruff check .
+uv run pyright
+NESY_BACKEND=mlx NESY_MODEL=mlx-community/Qwen3-8B-4bit uv run pytest -m live_llm -v
+</code></pre>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="06-domains.html"><small>← Previous</small><strong>06 · Domains</strong></a>
+      <a class="next" href="08-browser-engine.html"><small>Next →</small><strong>08 · Browser Engine</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/07-interfaces.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/07-interfaces.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#llm-backends-srcnesyllm">LLM backends (src/nesy/llm/)</a></li><li class="lvl-3"><a href="#prompt-assembly-llmpromptingpy">Prompt assembly (llm/prompting.py)</a></li><li class="lvl-2"><a href="#command-line-srcnesyclipy">Command line (src/nesy/cli.py)</a></li><li class="lvl-2"><a href="#mcp-server-srcnesymcp_serverpy">MCP server (src/nesy/mcp_server.py)</a></li><li class="lvl-2"><a href="#configuration-srcnesyconfigpy">Configuration (src/nesy/config.py)</a></li><li class="lvl-2"><a href="#demo-srcnesydemopy">Demo (src/nesy/demo.py)</a></li><li class="lvl-2"><a href="#tests-tests">Tests (tests/)</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

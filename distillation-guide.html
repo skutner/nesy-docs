@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>nesy-web 4-Gate Trajectory Distillation &amp; MLX LoRA SFT — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link active" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="nesy-web-4-gate-trajectory-distillation-mlx-lora-sft"><code>nesy-web</code> 4-Gate Trajectory Distillation &amp; MLX LoRA SFT</h1>
+<p>This directory implements the reproducible Apple Silicon distillation pipeline specified in
+<a href="browser-cpu-architecture-plan.html">BROWSER_CPU_ARCHITECTURE_PLAN.md</a> (§11):</p>
+<ol>
+<li><strong><code>prompt_format.py</code></strong> — Exact byte-for-byte Python port of
+   <code>web/packages/neural/src/prompting.ts</code> (<code>buildStaticDomainPrefix</code>, <code>formatCompactSpans</code>,
+   <code>buildTurnPrompt</code>) and <code>WorldState.compactAliasSummary(8)</code> (verified by
+   <code>web/e2e/src/phase4_neural_gbnf.test.ts</code>).</li>
+<li><strong><code>synthesize.py</code></strong> — Procedural multi-domain trajectory generator across <code>drawing</code> (33%),
+   <code>scheduling</code> (27%), <code>engineering</code> (26%), and <code>shelf</code> (14%), including balanced antonym/polarity
+   minimal pairs (<code>left</code>/<code>right</code>, <code>above</code>/<code>below</code>, <code>before</code>/<code>after</code>, <code>with</code>/<code>without</code> VP sign-off,
+   <code>morning</code>/<code>afternoon</code>, ordinals), multi-step <code>{s: 0}</code> sequential plans, labelled <code>next_to</code>
+   multi-reading ambiguous prompts, inherently <code>UNSAT</code> requests (faithful <code>commit</code> plans yielding
+   minimal cores), and rich compositional <code>abstain</code> cases (~15% share: leading negations paired
+   with real domain commands, unsupported physics/efficiency qualifiers, unknown operations,
+   missing inputs, and unresolved entity references).</li>
+<li><strong><code>verify_oracle.py</code></strong> — 4-gate oracle verifying every trajectory against Python <code>nesy</code>:
+   - <strong>Gate 1:</strong> <code>pretag_utterance</code> + <code>validate_intent_plan_raw</code> + <code>verify_span_consumption</code>.
+   - <strong>Gate 2:</strong> <code>lower_intent_plan</code> + domain <code>plan_axioms</code> + Python <code>SolverHub</code> +
+     <code>check_generated_plan</code> + sequential SQLite <code>SAVEPOINT</code> dry-run.
+   - <strong>Gate 3:</strong> Multi-reading non-equivalence check for labelled ambiguous trajectories.
+   - <strong>Gate 4:</strong> Compact <code>@e0</code>-aliased JSON round-trip + zero-leakage train/valid/test splitting
+     by SHA-256 of the protected canonical <code>skeleton_hash</code>.</li>
+<li><strong><code>export_gguf.py</code></strong> — Deterministic offline HuggingFace safetensors → F16 GGUF exporter for
+   Llama/SmolLM2 models (loaded via <code>mlx.core.load</code>, interleaved RoPE Q/K permutation, F32 1D
+   norms, F16 2D weights). Avoids <code>mlx_lm fuse --export-gguf</code>, which omits <code>tokenizer.ggml.merges</code>
+   and <code>tokenizer.ggml.pre</code> and writes the wrong GGUF type for <code>tokenizer.ggml.token_type</code> on
+   SmolLM2 GPT2-BPE tokenizers. Copies exact tokenizer metadata from <code>--reference-gguf</code> when
+   available, or builds it directly from <code>tokenizer.json</code>.</li>
+<li><strong><code>train_sft.py</code></strong> — End-to-end orchestrator: synthesizes and verifies trajectories, writes
+   stratified held-out <code>distillation/artifacts/gate5_eval.json</code>, runs <code>mlx_lm lora --mask-prompt</code>
+   with <code>--save-every 100</code> (setting <code>HF_HUB_DISABLE_XET=1</code> by default for reliable HTTPS downloads),
+   strips ANSI styling to select the saved checkpoint with the lowest validation loss, fuses
+   adapters via <code>mlx_lm fuse</code>, exports F16 GGUF via <code>export_gguf.py</code>, quantizes to <code>Q4_K_M</code> via
+   <code>llama-quantize</code> (auto-discovered on <code>PATH</code> or under <code>distillation/artifacts/llama-bin/</code>), and
+   records SHA-256 + <code>val_loss_curve</code> in <code>distillation/artifacts/student_manifest.json</code>.</li>
+</ol>
+<h2 id="validated-run-gate-5-results">Validated Run (Gate 5 Results)</h2>
+<pre><code class="language-bash">HF_HUB_DISABLE_XET=1 uv run python -m distillation.train_sft \
+  --base-model HuggingFaceTB/SmolLM2-135M-Instruct \
+  --total 8000 --iters 700 --batch-size 16 --lr 3e-4 --num-layers -1 \
+  --eval-per-domain 10 \
+  --out-gguf web/models/nesy-smollm2-135m-q4_k_m.gguf
+</code></pre>
+<p>Useful flags:
+- <code>--skip-train</code> — run dataset synthesis + 4-gate oracle verification + <code>gate5_eval.json</code> export only.
+- <code>--fuse-only</code> — re-fuse, export, and quantize existing adapters without retraining.
+- <code>--base-model HuggingFaceTB/SmolLM2-360M-Instruct</code> — optional larger desktop Tier-A student.</p>
+<p>Generated binaries (<code>web/models/*.gguf</code>) and intermediate training files (<code>distillation/artifacts/</code>)
+are gitignored. See <a href="phase5-eval-report.html">docs/phase5-eval-report.md</a> for measured metrics
+(<code>8,000/8,000</code> passed, <code>4,168</code> unique skeletons, <code>best_val_loss = 0.002</code>, Tier A <code>90.0%</code> exact /
+<code>0.0%</code> wrong commits / <code>289.2 ms</code> p50, Tier C <code>100.0%</code> exact / <code>0.0%</code> wrong commits).</p>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="web-guide.html"><small>← Previous</small><strong>Web Workspace Guide</strong></a>
+      <a class="next" href="phase0-benchmark-report.html"><small>Next →</small><strong>Phase 0 Benchmarks</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>distillation/README.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/distillation/README.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#validated-run-gate-5-results">Validated Run (Gate 5 Results)</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

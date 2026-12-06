@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>nesy architecture</title>
+<style>
+/* VOICE work: a technical reference for engineers who will change this code
+   IDEA an engineering atlas plate: one turn drawn as a route a plan must survive
+   PICTURE the turn route across neural, symbolic and transactional zones, with the repair loop under it
+   COLOUR deep sea #0a2540 plate, sky #8fd3ff route, white ink, signal pink #ff5c8a for failure
+   TYPE system grotesque, light 300 for the title and regular for text; ui-monospace for code
+   LAYOUT laptop: dark plate with title and figures, full-width route below; sections in 1240px; phone: stacked, wide figures scroll */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a2540);--ink:light-dark(#0a2540,#eef5fb);--muted:light-dark(#4b6178,#a3b8cd);--line:light-dark(#cdd9e5,#2b5179);--panel:light-dark(#f3f7fb,#0e2d4e);--acc:light-dark(#0a6bc4,#8fd3ff);--bad:light-dark(#c8285a,#ff5c8a);--z1:light-dark(#eff3f8,#0e2c4b);--z2:light-dark(#e2f0fc,#103b64);--sans:"Hanken Grotesk","Inter",system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);overflow-x:clip}
+.plate{--bg:#0a2540;--ink:#eef5fb;--muted:#a3b8cd;--line:#2b5179;--panel:#0e2d4e;--acc:#8fd3ff;--bad:#ff5c8a;--z1:#0e2c4b;--z2:#103b64;color-scheme:dark;background:var(--bg);color:var(--ink)}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.head{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:end}
+h1{font-weight:300;font-size:clamp(36px,5.2vw,56px);line-height:1.05;letter-spacing:-.02em;margin:0 0 18px}
+.lede{font-size:18px;line-height:1.55;max-width:62ch;margin:0 0 14px}
+.asof{font-size:14px;color:var(--muted);margin:0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 20px;margin:0}
+.stats div{border-top:1px solid var(--line);padding-top:10px}
+.stats dt{font-size:clamp(26px,3vw,34px);font-weight:300;line-height:1.1;letter-spacing:-.01em;white-space:nowrap}
+.stats dd{margin:4px 0 0;font-size:13.5px;color:var(--muted);line-height:1.4}
+.hero{margin:clamp(24px,3vw,40px) 0 0}
+nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:22px;font-size:14.5px}
+nav a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line);padding-bottom:2px}
+nav a:hover,nav a:focus-visible{border-color:var(--acc);color:var(--acc)}
+h2{font-size:clamp(26px,3vw,32px);font-weight:600;line-height:1.15;letter-spacing:-.015em;margin:0 0 12px}
+h3{font-size:19px;font-weight:600;line-height:1.3;margin:30px 0 10px}
+p{margin:0 0 14px;max-width:76ch}
+section+section{border-top:1px solid var(--line)}
+.intro{font-size:17px;color:var(--ink);max-width:80ch;margin-bottom:22px}
+a{color:var(--acc)}
+code,kbd{font-family:var(--mono);font-size:.88em;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+pre{font-family:var(--mono);font-size:13px;line-height:1.55;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0;overflow-x:auto;white-space:pre}
+pre code{background:none;border:0;padding:0;font-size:inherit}
+figure{margin:26px 0}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px;max-width:90ch}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.dia{display:block;width:100%;height:auto;min-width:var(--mw,880px)}
+.dia text{font-family:var(--sans);font-size:13px;fill:var(--ink)}
+.dia .tb{font-weight:600;font-size:14px}
+.dia .ts{font-size:12px;fill:var(--muted)}
+.dia .tm{font-family:var(--mono);font-size:12px}
+.dia .tt{font-family:var(--mono);font-size:11px}
+.dia .ta{fill:var(--acc)}
+.dia .tr{fill:var(--bad)}
+.dia .tp{fill:#0a2540}
+.dia .tq{fill:#4b6178;font-size:12px}
+.dia .bx{fill:var(--panel);stroke:var(--line);stroke-width:1.2}
+.dia .bxa{fill:var(--panel);stroke:var(--acc);stroke-width:1.8}
+.dia .bxr{fill:var(--panel);stroke:var(--bad);stroke-width:1.8}
+.dia .fr{fill:none;stroke:var(--line);stroke-width:1.2;stroke-dasharray:6 5}
+.dia .ed{stroke:var(--muted);stroke-width:1.5;fill:none}
+.dia .eda{stroke:var(--acc);stroke-width:2;fill:none}
+.dia .edr{stroke:var(--bad);stroke-width:2;fill:none}
+.dia .dash{stroke-dasharray:6 5}
+.dia .mk{fill:var(--muted)}
+.dia .mka{fill:var(--acc)}
+.dia .mkr{fill:var(--bad)}
+.dia .z1{fill:var(--z1)}
+.dia .z2{fill:var(--z2)}
+.dia .route{stroke:var(--acc);stroke-width:6;fill:none;stroke-linecap:round}
+.dia .stn{fill:var(--bg);stroke:var(--ink);stroke-width:3}
+.dia .opt{stroke-dasharray:4 3}
+.dia .tok{fill:var(--ink)}
+.dia .ev{fill:var(--acc)}
+.dia .evt{fill:var(--bg);font-size:12px;font-weight:600}
+.dia .hl{stroke:var(--muted);stroke-width:1}
+.dia .paper{fill:#ffffff;stroke:#b8c4d0;stroke-width:1}
+.dia .grid{stroke:#e3e9ef;stroke-width:1}
+.dia .dim{stroke:#4b6178;stroke-width:1.2}
+@media (prefers-reduced-motion:reduce){.dia .tok{display:none}}
+.tbl{overflow-x:auto;margin:18px 0}
+table{border-collapse:collapse;width:100%;font-size:14.5px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;font-size:13.5px;color:var(--muted);border-bottom:1.5px solid var(--ink)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.stackfig{display:grid;gap:22px;max-width:900px}
+.anat{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:start}
+.n{display:inline-block;min-width:1.45em;height:1.45em;line-height:1.45em;text-align:center;border-radius:50%;background:var(--acc);color:var(--bg);font:600 12px/1.45em var(--sans);margin-right:6px;vertical-align:1px}
+pre .n{margin:0 0 0 6px}
+.notes .n{text-indent:0}
+.notes{list-style:none;margin:0;padding:0}
+.notes li{margin:0 0 14px;padding-left:2em;text-indent:-2em;font-size:15px}
+.pipe{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:18px 0;padding:0;counter-reset:s}
+.pipe li{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px 10px;font-size:14px;line-height:1.35;flex:1 1 150px;max-width:230px}
+.pipe li b{display:block;font-size:14.5px;margin-bottom:2px}
+.pipe li span{color:var(--muted);font-size:13px}
+.lanes{display:grid;gap:10px;margin:18px 0}
+.lane{display:grid;grid-template-columns:150px minmax(0,1fr);gap:14px;align-items:center;border-bottom:1px solid var(--line);padding:8px 0 12px}
+.lane>b{font-size:14.5px}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:14px}
+.steps>span{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+.steps>i{font-style:normal;color:var(--muted)}
+.ok,.un,.er{border-radius:999px;padding:4px 11px;font-weight:600;font-size:13px;white-space:nowrap}
+.ok{background:var(--acc);color:var(--bg)}
+.un{border:1.5px solid var(--bad);color:var(--bad)}
+.er{background:var(--bad);color:var(--bg)}
+.ladder{list-style:none;margin:16px 0;padding:0;display:grid;gap:6px}
+.ladder li{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);align-items:center;gap:16px;font-size:14px}
+.ladder .bar{width:var(--w);min-width:7.5em;height:30px;border-radius:5px;background:var(--acc);color:var(--bg);display:flex;align-items:center;padding:0 10px;font-weight:600;white-space:nowrap;overflow:hidden}
+.ladder .soft{background:color-mix(in srgb,var(--acc) 62%,var(--bg))}
+.ladder .weak{background:color-mix(in srgb,var(--acc) 38%,var(--bg));color:var(--ink)}
+.ladder .obj{background:var(--panel);border:1.5px solid var(--acc);color:var(--ink)}
+.ladder .hint{background:var(--panel);border:1.5px dashed var(--acc);color:var(--ink)}
+.ladder small{color:var(--muted);font-size:13.5px}
+.mx td,.mx th{text-align:center;padding-right:8px}
+.mx td:first-child,.mx th:first-child{text-align:left}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc)}
+.dot.o{background:none;border:1.5px solid var(--acc)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin:20px 0}
+.card{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--panel)}
+.card h4{margin:0 0 6px;font-size:16.5px}
+.card p{font-size:14.5px;margin:0 0 8px}
+.card ul{margin:0;padding-left:18px;font-size:14px}
+.card li{margin-bottom:4px}
+.callout{border-left:3px solid var(--bad);padding:4px 0 4px 14px;margin:18px 0;max-width:80ch}
+.foot{font-size:14.5px}
+.foot ul{margin:8px 0 0;padding-left:18px}
+@media (max-width:980px){.head,.anat,.two{grid-template-columns:minmax(0,1fr)}.cards{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.lane{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:7px 8px 7px 0}.lede{font-size:16.5px}pre{font-size:12px}}
+</style>
+</head>
+<body>
+<div style="position:sticky;top:0;z-index:100;background:#071b30;border-bottom:1px solid #2b5179;padding:8px 20px;display:flex;align-items:center;justify-content:space-between;font:13.5px/1.4 system-ui,sans-serif"><a href="index.html" style="color:#8fd3ff;text-decoration:none;font-weight:600">← Back to nesy Documentation</a><span style="color:#a3b8cd">Visual Architecture Atlas · Python core (01–07) · <a href="08-browser-engine.html" style="color:#8fd3ff">Browser engine (08) →</a></span></div>
+
+<header class="plate band">
+<div class="wrap">
+<div class="head">
+<div>
+<h1>nesy architecture</h1>
+<p class="lede">A local language model only formalizes intent into a <code>FormalPlan</code>. Deterministic code checks it, formal solvers compute every number, and nothing is written until the whole turn verifies inside one SQLite savepoint. A failure at any stage becomes precise feedback for the model, which gets up to three repair attempts.</p>
+<p class="asof">Describes the working tree at 09:55 on 2026-12-06: commit <code>ad26e2d</code> plus uncommitted changes, from <code>src/nesy/</code>. Sample outputs were captured with the offline mock backend. Line and test counts are a snapshot.</p>
+</div>
+<dl class="stats">
+<div><dt>1 + 3</dt><dd>attempts per turn: one try, three repairs</dd></div>
+<div><dt>5</dt><dd>solver bridges: Kiwi, Z3, CP-SAT, SymPy, direct</dd></div>
+<div><dt>0</dt><dd>calls to <code>eval</code> or <code>exec</code> in <code>src/</code>, enforced by a test</dd></div>
+<div><dt>22 / 22</dt><dd>demo checks passing on the mock backend</dd></div>
+<div><dt>421</dt><dd>offline tests passing, plus 3 marked <code>live_llm</code></dd></div>
+<div><dt>14,596</dt><dd>lines of Python in <code>src/nesy</code></dd></div>
+</dl>
+</div>
+
+<figure class="hero">
+<div class="scroll">
+<svg class="dia" style="--mw:960px" viewBox="0 0 1240 360" role="img" aria-label="Route of one turn. Context and Generate sit in the neural zone. Schema, References, AST and units, Solve and Bind sit in the symbolic zone. An optional ambiguity check and Commit sit in the transactional zone. A pink loop returns any verification or execution failure to Generate as feedback, up to three times.">
+<defs>
+<marker id="h1a" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mka"/></marker>
+<marker id="h1r" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mkr"/></marker>
+<marker id="h1s" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mka"/></marker>
+</defs>
+<rect class="z1" x="0" y="0" width="326" height="360" rx="10"/>
+<rect class="z2" x="334" y="0" width="572" height="360" rx="10"/>
+<rect class="z1" x="914" y="0" width="326" height="360" rx="10"/>
+<text class="tb" x="18" y="32">Neural: formalize intent</text>
+<text class="ts" x="18" y="51">the model's only job</text>
+<text class="tb" x="352" y="32">Symbolic: verify and solve</text>
+<text class="ts" x="352" y="51">deterministic, state untouched</text>
+<text class="tb" x="932" y="32">Transactional: commit</text>
+<text class="ts" x="932" y="51">one SQLite savepoint</text>
+
+<path class="route" d="M95 150 H1132" marker-end="url(#h1a)"/>
+<text class="tb ta" x="1150" y="155">committed</text>
+
+<path class="eda dash" d="M975 138 V84" marker-end="url(#h1s)"/>
+<text class="ts ta" x="988" y="90">ambiguous:</text>
+<text class="ts ta" x="988" y="106">ask, commit nothing</text>
+
+<g>
+<circle class="stn" cx="95" cy="150" r="11"/>
+<circle class="stn" cx="250" cy="150" r="11"/>
+<circle class="stn" cx="400" cy="150" r="11"/>
+<circle class="stn" cx="505" cy="150" r="11"/>
+<circle class="stn" cx="615" cy="150" r="11"/>
+<circle class="stn" cx="725" cy="150" r="11"/>
+<circle class="stn" cx="835" cy="150" r="11"/>
+<circle class="stn opt" cx="975" cy="150" r="11"/>
+<circle class="stn" cx="1085" cy="150" r="11"/>
+</g>
+<g text-anchor="middle">
+<text class="tb" x="95" y="188">Context</text>
+<text class="ts" x="95" y="207">top-k tools, examples</text>
+<text class="ts" x="95" y="223">world-state table</text>
+<text class="tb" x="250" y="188">Generate</text>
+<text class="ts" x="250" y="207">LLM emits a</text>
+<text class="ts" x="250" y="223">FormalPlan (JSON)</text>
+<text class="tb" x="400" y="188">Schema</text>
+<text class="ts" x="400" y="207">closed schema</text>
+<text class="ts" x="400" y="223">extra=forbid</text>
+<text class="tb" x="505" y="188">References</text>
+<text class="ts" x="505" y="207">ops, args, $vars</text>
+<text class="ts" x="505" y="223">entity ids</text>
+<text class="tb" x="615" y="188">AST + units</text>
+<text class="ts" x="615" y="207">whitelist sandbox</text>
+<text class="ts" x="615" y="223">Pint conversions</text>
+<text class="tb" x="725" y="188">Solve</text>
+<text class="ts" x="725" y="207">plan.solver</text>
+<text class="ts" x="725" y="223">re-verified</text>
+<text class="tb" x="835" y="188">Bind</text>
+<text class="ts" x="835" y="207">$var → value</text>
+<text class="ts" x="835" y="223">arg models</text>
+<text class="tb" x="975" y="188">Ambiguity</text>
+<text class="ts" x="975" y="207">optional second</text>
+<text class="ts" x="975" y="223">sample + Z3</text>
+<text class="tb" x="1085" y="188">Commit</text>
+<text class="ts" x="1085" y="207">handlers run</text>
+<text class="ts" x="1085" y="223">in one savepoint</text>
+</g>
+
+<g class="edr">
+<path d="M400 236 V282"/><path d="M505 236 V282"/><path d="M615 236 V282"/><path d="M725 236 V282"/><path d="M835 236 V282"/><path d="M975 236 V282"/>
+</g>
+<path class="edr" d="M1085 236 V282 H250 V242" marker-end="url(#h1r)"/>
+<g text-anchor="middle">
+<text class="tt tr" x="400" y="302">schema</text>
+<text class="tt tr" x="505" y="302">reference</text>
+<text class="tt tr" x="615" y="302">ast / units</text>
+<text class="tt tr" x="725" y="302">unsat / solver</text>
+<text class="tt tr" x="835" y="302">precondition</text>
+<text class="tt tr" x="975" y="302">dry run</text>
+<text class="tt tr" x="1085" y="302">execution</text>
+<text class="tr" x="600" y="336">rendered feedback → regenerate, up to 3 repairs</text>
+</g>
+<circle class="tok" r="5"><animateMotion dur="9s" repeatCount="indefinite" path="M95 150 H1120"/></circle>
+</svg>
+</div>
+<figcaption>One call to <code>Orchestrator.run_turn</code>. The model contributes only the first two stations. Every later station is deterministic, and every failure (pink) is rendered as a <code>VerificationFeedback</code> and sent back to Generate with the previous plan. <code>BACKEND</code> and <code>INTERNAL</code> failures end the turn instead. The ambiguity station runs only with <code>check_ambiguity</code> on.</figcaption>
+</figure>
+
+<nav aria-label="Sections">
+<a href="#map">System map</a><a href="#lifecycle">Turn lifecycle</a><a href="#plan">FormalPlan</a><a href="#sandbox">AST sandbox</a><a href="#solvers">Solvers</a><a href="#repair">Self-repair</a><a href="#ambiguity">Ambiguity</a><a href="#state">State</a><a href="#domains">Domains</a><a href="#interfaces">Interfaces</a><a href="#tests">Tests</a>
+</nav>
+</div>
+</header>
+
+<main>
+
+<section class="band" id="map">
+<div class="wrap">
+<h2>Seven packages, one direction of dependency</h2>
+<p class="intro">Only <code>loop/orchestrator.py</code> and <code>engine.py</code> see every layer. <code>core/</code> imports nothing above it, solvers and state depend only on <code>core/</code>, and domains never import the orchestrator. Everything that changes state goes through one SQLite connection.</p>
+
+<figure>
+<div class="scroll">
+<svg class="dia" style="--mw:900px" viewBox="0 0 1200 540" role="img" aria-label="Component map. CLI, MCP server, demo and the Python API call the Orchestrator. The Orchestrator sends generation requests to the LLM backends, validates through the verification core, solves through the SolverHub, checks ambiguity through the EquivalenceChecker, and commits through one SQLite connection shared by WorldState and SkillMemory. Domain plugins supply hooks to the Orchestrator.">
+<defs>
+<marker id="m1" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
+<marker id="m1a" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mka"/></marker>
+</defs>
+<g>
+<rect class="bx" x="50" y="20" width="205" height="64" rx="8"/>
+<rect class="bx" x="275" y="20" width="205" height="64" rx="8"/>
+<rect class="bx" x="500" y="20" width="205" height="64" rx="8"/>
+<rect class="bx" x="725" y="20" width="205" height="64" rx="8"/>
+<text class="tb" x="66" y="45">CLI</text><text class="ts" x="66" y="67">demo, repl, run, tools, bench</text>
+<text class="tb" x="291" y="45">MCP server</text><text class="ts" x="291" y="67">JSON-RPC 2.0 on stdio</text>
+<text class="tb" x="516" y="45">Demo</text><text class="ts" x="516" y="67">5 sections, 22 checks</text>
+<text class="tb" x="741" y="45">Python API</text><text class="ts" x="741" y="67">engine.create_orchestrator</text>
+</g>
+<path class="ed" d="M152.5 84 V104 M377.5 84 V104 M602.5 84 V104 M827.5 84 V104 M152.5 104 H827.5"/>
+<path class="ed" d="M490 104 V136" marker-end="url(#m1)"/>
+<text class="tm" x="500" y="126">run_turn, execute_plan</text>
+
+<rect class="bxa" x="50" y="140" width="880" height="70" rx="8"/>
+<text class="tb" x="68" y="168">Orchestrator</text>
+<text class="tm ts" x="172" y="168">loop/orchestrator.py</text>
+<text class="ts" x="912" y="168" text-anchor="end">built from EngineConfig by create_orchestrator</text>
+<text class="ts" x="68" y="192">context → generate → verify → repair → optional ambiguity check → commit</text>
+
+<g class="ed">
+<path d="M152.5 210 V282" marker-end="url(#m1)"/>
+<path d="M377.5 210 V282" marker-end="url(#m1)"/>
+<path d="M602.5 210 V282" marker-end="url(#m1)"/>
+<path d="M827.5 210 V282" marker-end="url(#m1)"/>
+</g>
+<text class="tm" x="161" y="252">GenerationRequest</text>
+<text class="tm" x="386" y="252">validate, prepare</text>
+<text class="tm" x="611" y="252">solve(plan.solver)</text>
+<text class="tm" x="836" y="252">check(A, B)</text>
+
+<g>
+<rect class="bx" x="50" y="286" width="205" height="96" rx="8"/>
+<rect class="bx" x="275" y="286" width="205" height="96" rx="8"/>
+<rect class="bx" x="500" y="286" width="205" height="96" rx="8"/>
+<rect class="bx" x="725" y="286" width="205" height="96" rx="8"/>
+<text class="tb" x="66" y="311">LLM backends</text><text class="ts" x="66" y="333">DeterministicMock</text><text class="ts" x="66" y="351">MLX + Outlines</text><text class="ts" x="66" y="369">OpenAI-compatible</text>
+<text class="tb" x="291" y="311">Verification core</text><text class="ts" x="291" y="333">schemas, references</text><text class="ts" x="291" y="351">AST sandbox</text><text class="ts" x="291" y="369">Pint units</text>
+<text class="tb" x="516" y="311">SolverHub</text><text class="ts" x="516" y="333">Kiwi, Z3, CP-SAT,</text><text class="ts" x="516" y="351">SymPy + Pint, direct</text><text class="ts" x="516" y="369">SAT re-verified, Z3 cores</text>
+<text class="tb" x="741" y="311">EquivalenceChecker</text><text class="ts" x="741" y="333">second sample</text><text class="ts" x="741" y="351">Z3 proof or witness</text><text class="ts" x="741" y="369">question to the user</text>
+</g>
+
+<path class="eda" d="M50 182 H28 V476 H48" marker-end="url(#m1a)"/>
+<text class="ts" x="62" y="414">checkpoint, commit, rollback; top-k tools, skill templates</text>
+<rect class="fr" x="50" y="428" width="880" height="96" rx="10"/>
+<text class="tb" x="66" y="451">One SQLite connection</text>
+<rect class="bx" x="66" y="462" width="414" height="52" rx="7"/>
+<rect class="bx" x="500" y="462" width="414" height="52" rx="7"/>
+<text class="tb" x="82" y="484">WorldState</text><text class="ts" x="82" y="503">entities, turns, command tape, recency, savepoints</text>
+<text class="tb" x="516" y="484">SkillMemory</text><text class="ts" x="516" y="503">FTS5 BM25 tool retrieval, verified skill templates</text>
+
+<path class="ed" d="M930 175 H986" marker-end="url(#m1)"/>
+<text class="ts" x="958" y="166" text-anchor="middle">hooks</text>
+<rect class="bx" x="990" y="140" width="190" height="384" rx="8"/>
+<text class="tb" x="1006" y="168">Domain plugins</text>
+<rect class="bx" x="1006" y="184" width="158" height="50" rx="6"/><text class="tb" x="1020" y="205">drawing</text><text class="ts" x="1020" y="223">canvas, Kiwi</text>
+<rect class="bx" x="1006" y="244" width="158" height="50" rx="6"/><text class="tb" x="1020" y="265">scheduling</text><text class="ts" x="1020" y="283">calendar, CP-SAT</text>
+<rect class="bx" x="1006" y="304" width="158" height="50" rx="6"/><text class="tb" x="1020" y="325">engineering</text><text class="ts" x="1020" y="343">sizing, budget policy</text>
+<rect class="fr" x="1006" y="364" width="158" height="50" rx="6"/><text class="tb" x="1020" y="385">your domain</text><text class="tm ts" x="1020" y="403">nesy.domains</text>
+<text class="ts" x="1006" y="446">supply axioms,</text>
+<text class="ts" x="1006" y="464">preconditions, handlers,</text>
+<text class="ts" x="1006" y="482">derived attributes and</text>
+<text class="ts" x="1006" y="500">offline mock rules</text>
+</svg>
+</div>
+<figcaption>Components and the calls between them. The blue path is the only route to persistent state: <code>WorldState</code> and <code>SkillMemory</code> share a connection and a savepoint stack, so one rollback undoes both.</figcaption>
+</figure>
+
+<h3>Module inventory</h3>
+<div class="tbl"><table>
+<thead><tr><th>Module</th><th>Lines</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td><code>loop/orchestrator.py</code></td><td class="num">1,159</td><td><code>Orchestrator</code>: context, generate, verify, repair, dry run, ambiguity, commit. <code>TurnResult</code>, <code>AttemptRecord</code>, <code>VerifiedPlan</code></td></tr>
+<tr><td><code>loop/equivalence.py</code></td><td class="num">748</td><td><code>EquivalenceChecker.check</code>: structural compare, Z3 query, witness, clarification question</td></tr>
+<tr><td><code>core/ast_sandbox.py</code></td><td class="num">1,144</td><td><code>validate_expression</code>, node whitelist, macros, exact folding, <code>ExprBuilder</code>, <code>compile_expr</code></td></tr>
+<tr><td><code>core/schemas.py</code></td><td class="num">292</td><td><code>FormalPlan</code> and its parts, <code>SolverResult</code>, <code>VerificationFeedback</code>, <code>AmbiguityReport</code>, <code>ToolSpec</code></td></tr>
+<tr><td><code>core/errors.py</code>, <code>core/refs.py</code></td><td class="num">142 + 42</td><td><code>NesyError</code> and eleven subclasses; <code>$var</code>, <code>$var.si</code>, <code>$$literal</code> references</td></tr>
+<tr><td><code>solvers/hub.py</code>, <code>solvers/base.py</code></td><td class="num">403 + 422</td><td><code>SolverHub</code> dispatch and re-verification, <code>DirectBridge</code>, <code>SolveProblem</code>, <code>SolverBridge</code>, tolerant numerics</td></tr>
+<tr><td><code>solvers/ortools_bridge.py</code></td><td class="num">894</td><td>CP-SAT: reified constraints, staged lexicographic optimization, domain clamping</td></tr>
+<tr><td><code>solvers/sympy_pint_bridge.py</code></td><td class="num">837</td><td>Exact algebra with degree limits, a timed interrupt and unique-solution enforcement</td></tr>
+<tr><td><code>solvers/z3_bridge.py</code></td><td class="num">581</td><td><code>Z3Builder</code>, tracked assertions, minimal cores, <code>Optimize</code>, <code>check_feasible</code>, <code>diagnose_unsat</code></td></tr>
+<tr><td><code>solvers/units.py</code></td><td class="num">551</td><td>Pint parsing, dimensional checks, exact conversion factors, integer-preserving scaling</td></tr>
+<tr><td><code>solvers/kiwi_bridge.py</code></td><td class="num">265</td><td>Cassowary linear layout with lexicographic soft tiers</td></tr>
+<tr><td><code>state/world_state.py</code></td><td class="num">642</td><td>Entities, turn log, command tape, recency, savepoints, the prompt table</td></tr>
+<tr><td><code>state/skill_memory.py</code></td><td class="num">387</td><td>FTS5 BM25 tool retrieval and verified intent-to-plan templates</td></tr>
+<tr><td><code>registry/domain.py</code>, <code>registry/loader.py</code></td><td class="num">321 + 111</td><td><code>DomainPlugin</code>, <code>@deterministic_op</code>, <code>OpContext</code>, <code>OpOutcome</code>; built-ins plus entry points</td></tr>
+<tr><td><code>llm/prompting.py</code></td><td class="num">407</td><td>System rules, user prompt, closed per-domain plan schema, JSON extraction</td></tr>
+<tr><td><code>llm/mock_backend.py</code></td><td class="num">334</td><td>Rule-based offline parser and fault injectors</td></tr>
+<tr><td><code>llm/openai_compat.py</code>, <code>_http_transport.py</code>, <code>mlx_backend.py</code>, <code>base.py</code></td><td class="num">175 + 71 + 174 + 148</td><td>Live backends and the <code>StructuredLLMBackend</code> interface</td></tr>
+<tr><td><code>domains/drawing</code>, <code>scheduling</code>, <code>engineering</code></td><td class="num">1,135 + 759 + 682</td><td>Plugins, offline parsers, SVG renderer</td></tr>
+<tr><td><code>mcp_server.py</code>, <code>demo.py</code>, <code>cli.py</code></td><td class="num">628 + 604 + 355</td><td>Surfaces</td></tr>
+<tr><td><code>engine.py</code>, <code>config.py</code>, <code>__init__.py</code></td><td class="num">65 + 75 + 33</td><td>Wiring, <code>EngineConfig</code>, schema re-exports</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="lifecycle">
+<div class="wrap">
+<h2>Verification never touches state; only the commit does</h2>
+<p class="intro">Each attempt builds context, generates, and runs the plan through every check before a savepoint is opened. Up to <code>max_retries + 1</code> attempts run (four by default). The table lists the stages in the order <code>_request</code>, <code>_generate_and_verify</code>, <code>_verify_text</code>, <code>_bind</code> and <code>_apply</code> run them.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Stage</th><th>What is checked or done</th><th>On failure</th></tr></thead>
+<tbody>
+<tr><td>Context</td><td>Top 8 tools by FTS5 BM25, top 3 verified examples whose ops were retrieved, the world-state table, domain constants, the closed plan schema. Temperature 0.0 (0.4 for the ambiguity sample).</td><td><code>internal</code> if <code>turn_guidance</code> raises</td></tr>
+<tr><td>Generate</td><td><code>backend.generate(request).text</code></td><td><code>backend</code>: turn ends</td></tr>
+<tr><td>Schema</td><td>Strip <code>&lt;think&gt;</code> and fences, <code>json.loads</code>, <code>FormalPlan.model_validate</code></td><td><code>schema</code></td></tr>
+<tr><td>References</td><td>Known ops and args; existing targets for <code>requires_existing</code>; no collisions for <code>creates</code>; declared <code>$var</code>; <code>.si</code> rules; no NaN/Infinity; no reserved ids (<code>axiom:</code>, <code>bound:</code>, <code>domain:</code>, <code>hint:</code>, <code>si:</code>); coreference targets exist; literal args type-check</td><td><code>reference</code></td></tr>
+<tr><td>Axioms</td><td><code>domain.axioms</code> / <code>plan_axioms</code> add tracked constraints; colliding ids get <code>:op{i}</code></td><td></td></tr>
+<tr><td>AST + units</td><td><code>hub.prepare</code> = <code>SolveProblem.build</code>: sandbox every expression, then unit-normalize; <code>var__si</code> aliases for <code>$var.si</code></td><td><code>ast</code>, <code>units</code></td></tr>
+<tr><td>Solve</td><td><code>hub.solve(problem, plan.solver)</code>, with SAT re-verified</td><td><code>unsat</code> with core, or <code>solver</code></td></tr>
+<tr><td>Bind</td><td>Resolve <code>$var</code> / <code>$var.si</code>, then <code>domain.validate_args</code></td><td><code>precondition</code></td></tr>
+<tr><td>Generated result</td><td><code>domain.check_generated_plan</code> (engineering sizing). Skipped for <code>execute_plan</code>.</td><td><code>precondition</code></td></tr>
+<tr><td>Commit</td><td>In one savepoint: <code>begin_turn</code>; per op <code>validate_args</code>, <code>resolve_entity_id</code>, <code>preconditions</code>, <code>execute</code>, upserts, deletes, mentions; then <code>append_commands</code>, <code>record_turn</code>, <code>record_skill</code></td><td><code>precondition</code>, <code>execution</code></td></tr>
+</tbody></table></div>
+
+<p class="callout">Domain <strong>preconditions are not a Verify stage</strong>. They run inside the savepoint at commit time, or during the dry run when ambiguity checking is on. A failure rolls back and re-enters repair like any other.</p>
+
+<h3>The savepoint is the unit of a turn</h3>
+<figure>
+<div class="scroll">
+<svg class="dia" style="--mw:860px" viewBox="0 0 1110 240" role="img" aria-label="Savepoint timeline. checkpoint opens SAVEPOINT. _execute runs begin_turn and each operation. _finalize appends commands, records the turn and the skill. RELEASE commits. A dry run rolls back after _execute. Any exception rolls back, restores entity ids and re-raises.">
+<defs>
+<marker id="s1" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
+<marker id="s1a" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mka"/></marker>
+<marker id="s1r" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mkr"/></marker>
+</defs>
+<circle class="stn" cx="60" cy="120" r="8"/>
+<text class="tm tb" x="30" y="94">checkpoint()</text>
+<text class="tm ts" x="30" y="152">SAVEPOINT</text>
+<text class="tm ts" x="30" y="168">nesy_sp_n</text>
+<path class="ed" d="M68 120 H176" marker-end="url(#s1)"/>
+<rect class="bx" x="180" y="81" width="380" height="78" rx="8"/>
+<text class="tm tb" x="196" y="104">_execute</text>
+<text class="ts" x="196" y="126">begin_turn, then for each operation: validate,</text>
+<text class="ts" x="196" y="145">resolve id, preconditions, execute, upsert, mention</text>
+<path class="ed" d="M560 120 H606" marker-end="url(#s1)"/>
+<rect class="bx" x="610" y="81" width="260" height="78" rx="8"/>
+<text class="tm tb" x="626" y="104">_finalize</text>
+<text class="ts" x="626" y="126">append_commands, record_turn,</text>
+<text class="ts" x="626" y="145">record_skill (same connection)</text>
+<path class="eda" d="M870 120 H990" marker-end="url(#s1a)"/>
+<text class="ts" x="930" y="112" text-anchor="middle">commit=True</text>
+<circle class="bxa" cx="1000" cy="120" r="8"/>
+<text class="tm ta" x="1016" y="117">RELEASE</text>
+<text class="ts" x="1016" y="134">committed</text>
+<path class="ed dash" d="M560 96 C590 96 590 40 620 40 H990" marker-end="url(#s1)"/>
+<text class="ts" x="760" y="32" text-anchor="middle">commit=False: dry run, nothing kept</text>
+<circle class="bx" cx="1000" cy="40" r="8"/>
+<text class="tm" x="1016" y="44">ROLLBACK TO</text>
+<path class="edr" d="M370 159 V204 H990 M740 159 V204" marker-end="url(#s1r)"/>
+<circle class="bxr" cx="1000" cy="204" r="8"/>
+<text class="tm tr" x="1016" y="208">ROLLBACK TO</text>
+<text class="ts tr" x="380" y="226">any exception: roll back, restore entity ids, re-raise as feedback</text>
+</svg>
+</div>
+<figcaption><code>Orchestrator._apply</code>. Verification ran before this point and wrote nothing. Skill memory nests its own <code>nesy_mem_n</code> savepoints on the same stack, so a rolled-back turn also discards its template.</figcaption>
+</figure>
+
+<h3>What a turn returns</h3>
+<p><code>TurnResult</code> has <code>status</code> (<code>committed</code>, <code>ambiguous</code> or <code>failed</code>), <code>plan</code>, <code>solver</code>, <code>bindings</code>, <code>si_bindings</code>, <code>objective_value</code>, <code>operations</code>, <code>commands</code>, <code>attempts</code>, <code>ambiguity</code>, <code>error</code> and <code>timings</code>. Every try is kept as an <code>AttemptRecord</code> (raw text, stage reached, feedback, solver status, generate, verify and solve times), so a caller can see exactly how a turn was repaired. A canonical drawing turn on the mock backend took about 1.8 ms in total, 0.05 ms of it solving.</p>
+<p><code>execute_plan</code> verifies and commits a plan written elsewhere (an MCP host model, a test) with one attempt, no feedback loop, no generated-result check and no ambiguity check.</p>
+</div>
+</section>
+
+<section class="band" id="plan">
+<div class="wrap">
+<h2>The model writes relations, never numbers</h2>
+<p class="intro">This is the plan the mock backend produced for “draw a circle on its right” (turn 2 of the canonical session, descriptions omitted). It contains no coordinate. Kiwi solved it to <code>cx=176, cy=40, r=40</code>, because 120 + 16 + 40 = 176.</p>
+<div class="anat">
+<pre><code>{
+  "coreference_map": {"its": "rect_1"},<span class="n">1</span>
+  "solver": "kiwi",<span class="n">2</span>
+  "variables": [<span class="n">3</span>
+    {"name": "circle_1_cx", "sort": "real"},
+    {"name": "circle_1_cy", "sort": "real"},
+    {"name": "circle_1_r", "sort": "real",
+     "default_hint": 40.0}
+  ],
+  "constraints": [<span class="n">4</span>
+    {"id": "c_right_of", "strength": "required",
+     "expr": "circle_1_cx - circle_1_r ==
+              rect_1.right + layout.gap"},
+    {"id": "c_align_y", "strength": "strong",
+     "expr": "circle_1_cy == rect_1.cy"}
+  ],
+  "operations": [{<span class="n">5</span>
+    "op_name": "draw_circle",
+    "entity_id": "circle_1",
+    "args": {"cx": "$circle_1_cx",
+             "cy": "$circle_1_cy",
+             "r":  "$circle_1_r"}
+  }]
+}</code></pre>
+<ol class="notes">
+<li><span class="n">1</span><strong>Coreference.</strong> The model's reading of “its”, which must name an existing entity. Resolution uses the recency-ranked world-state table.</li>
+<li><span class="n">2</span><strong>Solver choice.</strong> The plan's own <code>solver</code> field picks the bridge. <code>DomainPlugin.default_solver</code> is declared but read nowhere in <code>src/</code> or <code>tests/</code>.</li>
+<li><span class="n">3</span><strong>Unknowns.</strong> Sorts <code>real</code>, <code>int</code> or <code>bool</code>, optional unit, bounds and <code>default_hint</code> (the weakest preference). No values.</li>
+<li><span class="n">4</span><strong>Relations</strong> over variables and read-only constants (<code>rect_1.right</code>, <code>layout.gap</code>). The domain then adds its own axioms, such as <code>axiom:circle_1:inside_top</code> and <code>min_radius</code>.</li>
+<li><span class="n">5</span><strong>Operations</strong> refer to variables with <code>$name</code>. Bind replaces them with solved values (<code>$name.si</code> gives SI units) before the domain's argument model validates them.</li>
+</ol>
+</div>
+
+<h3>The schema is closed per domain</h3>
+<p>Every plan model forbids extra keys. The decoding schema built by <code>plan_json_schema</code> goes further: <code>operations.items</code> is an <code>anyOf</code> with one variant per retrieved tool, sorted by name, each fixing <code>op_name</code> with <code>const</code> and giving <code>args</code> its own object with <code>additionalProperties: false</code>. A constrained decoder cannot emit an invented tool or argument. The same per-op schema is the MCP <code>inputSchema</code>.</p>
+</div>
+</section>
+
+<section class="band" id="sandbox">
+<div class="wrap">
+<h2>Expressions pass a whitelist before any solver sees them</h2>
+<p class="intro"><code>validate_expression</code> in <code>core/ast_sandbox.py</code> is the only way a string becomes a constraint. Nothing in <code>src/</code> calls <code>eval</code>, <code>exec</code>, <code>compile</code> or <code>__import__</code>, and <code>test_source_tree_never_calls_eval_or_exec</code> parses the tree to keep it that way.</p>
+<ol class="pipe">
+<li><b>Length</b><span>at most 2,000 characters</span></li>
+<li><b>Parse</b><span><code>ast.parse(mode="eval")</code></span></li>
+<li><b>Size</b><span>at most 400 nodes</span></li>
+<li><b>Macros</b><span>hygienic, at most 64 expansions</span></li>
+<li><b>Whitelist + types</b><span>numeric vs boolean, known names</span></li>
+<li><b>Exact folding</b><span>rationals, 1,024-bit cap</span></li>
+<li><b>Units</b><span>Pint dimensions, exact factors</span></li>
+<li><b>Compile</b><span><code>ExprBuilder</code> → Z3, Kiwi, CP-SAT, SymPy</span></li>
+</ol>
+
+<div class="two">
+<div class="tbl"><table>
+<thead><tr><th>Node</th><th>Allowed</th></tr></thead>
+<tbody>
+<tr><td>Constants</td><td><code>int</code>, <code>float</code>, <code>bool</code>; finite; |v| ≤ 1e30</td></tr>
+<tr><td>Names</td><td>declared variables and scalar constants</td></tr>
+<tr><td>Attributes</td><td>exactly <code>entity.attr</code>, both known, read-only</td></tr>
+<tr><td>Operators</td><td><code>+ - * / ** %</code>, unary <code>- + not</code>, <code>and</code>, <code>or</code>, <code>== != &lt; &lt;= &gt; &gt;=</code>; literal exponent |e| ≤ 16</td></tr>
+<tr><td>Calls</td><td><code>Abs</code>, <code>Min</code>, <code>Max</code>, <code>Implies</code>, <code>IsInteger</code>, <code>NoOverlap2D</code>, <code>NoOverlap</code>, <code>AllDifferent</code>, plus domain macros</td></tr>
+<tr><td>Everything else</td><td>rejected with the node's column, rendered with a caret</td></tr>
+</tbody></table></div>
+<div>
+<p><strong>Macros</strong> are <code>MacroSpec(name, params, template)</code> objects validated in a scope that holds only their own parameters, so a template cannot reach entities or other macros. Scheduling defines <code>HM(h, m) = h * 60 + m</code> and <code>Hours(h) = h * 60</code>.</p>
+<p><strong>Exact folding</strong> reads <code>0.1</code> as 1/10, so <code>0.1 + 0.2 == 0.3</code> folds to true and <code>1 / 3</code> stays exact.</p>
+<p><strong>Units.</strong> <code>+</code>, <code>-</code>, <code>%</code>, comparisons and function arguments must agree in dimension; <code>*</code> and <code>/</code> compose. Where scales differ an exact <code>Fraction</code> factor is multiplied into the tree, so each solver works in the declared units. Integer problems get an integer-preserving scale.</p>
+<p><code>$var</code> never appears in an expression: <code>$</code> is not Python syntax, so the parser rejects it. It belongs to operation arguments only.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="solvers">
+<div class="wrap">
+<h2>A solver's answer is accepted only after a second check</h2>
+<p class="intro"><code>SolverHub.solve</code> hands the problem to the bridge named by <code>plan.solver</code>, then re-checks what comes back. A bridge never raises: compile errors and crashes become <code>ERROR</code>. A SAT answer that fails re-verification becomes <code>ERROR</code>. An infeasible problem is reported as <code>UNSAT</code> only with a Z3 unsat core.</p>
+<div class="lanes">
+<div class="lane"><b>sat or optimal</b><div class="steps"><span>re-check every required constraint and bound</span><i>→</i><span>within 1e-12 of the propagated error</span><i>→</i><em class="ok">accepted</em><i>or</i><em class="er">ERROR</em></div></div>
+<div class="lane"><b>Kiwi float noise</b><div class="steps"><span>holds only within ~1e-8</span><i>→</i><span>Z3 <code>check_feasible</code> near the bindings</span><i>→</i><em class="ok">accepted</em><i>or</i><em class="un">UNSAT + core</em><i>or</i><em class="er">ERROR</em></div></div>
+<div class="lane"><b>infeasible</b><div class="steps"><span>bridge reports no solution</span><i>→</i><span>Z3 <code>diagnose_unsat</code>, minimized core</span><i>→</i><em class="un">UNSAT + core</em><i>or, without proof,</i><em class="er">ERROR</em></div></div>
+<div class="lane"><b>crash</b><div class="steps"><span><code>SolverCompileError</code> or any exception</span><i>→</i><em class="er">ERROR</em></div></div>
+</div>
+
+<div class="tbl"><table>
+<thead><tr><th>Bridge</th><th>Problem class</th><th>Strengths and objective</th><th>Limits</th></tr></thead>
+<tbody>
+<tr><td><strong>Kiwi</strong></td><td>Linear, real-valued layout</td><td>Required as hard Cassowary constraints; strong, medium and weak solved tier by tier; hints as weak equalities; no objective</td><td>Reals only; <code>or</code>, <code>not</code>, non-linear terms and calls are compile errors</td></tr>
+<tr><td><strong>Z3</strong></td><td>SMT: booleans, disjunction, <code>Implies</code>, <code>NoOverlap</code>, policies</td><td>Tracked hard constraints; soft tiers via <code>Optimize.add_soft</code>, then the objective, then hints</td><td>Minimal cores; unbounded objectives are <code>ERROR</code>; hosts <code>check_feasible</code> and <code>diagnose_unsat</code></td></tr>
+<tr><td><strong>CP-SAT</strong></td><td>Integer scheduling and assignment</td><td>Reified constraints; staged lexicographic solves for soft tiers, objective, hints</td><td>One worker, fixed seed, 10 s; auxiliaries clamped to ±1e15, and a clamped model reports <code>sat</code>, never <code>optimal</code></td></tr>
+<tr><td><strong>SymPy + Pint</strong></td><td>Exact algebra with physical units</td><td>Required constraints only; no objective, no booleans</td><td>Degree ≤ 6, Bézout bound ≤ 16, 5 s timed interrupt; exactly one solution or <code>ERROR</code></td></tr>
+<tr><td><strong>Direct</strong></td><td>Plain bindings <code>var == expr</code></td><td>No search, no objective</td><td>Violations go to Z3: proven conflict is <code>UNSAT</code>, otherwise <code>ERROR</code> (“use solver 'z3'”)</td></tr>
+</tbody></table></div>
+
+<h3>Strength ladder, the same in every solver</h3>
+<ul class="ladder">
+<li style="--w:100%"><span class="bar">required</span><small>hard: violating it is UNSAT</small></li>
+<li style="--w:82%"><span class="bar soft">strong</span><small>soft, ranked above every weaker tier</small></li>
+<li style="--w:66%"><span class="bar soft">medium</span><small>soft</small></li>
+<li style="--w:52%"><span class="bar weak">weak</span><small>soft, the last tier above the objective</small></li>
+<li style="--w:40%"><span class="bar obj">objective</span><small>minimize or maximize</small></li>
+<li style="--w:28%"><span class="bar hint">default_hint</span><small>weakest preference</small></li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="repair">
+<div class="wrap">
+<h2>Failures become instructions for the next attempt</h2>
+<p class="intro">A failed attempt's <code>VerificationFeedback.render()</code> goes into the next prompt, with the previous raw plan (first 16,000 characters) and only the <strong>last two</strong> feedback items. After a reference failure, the first repair also narrows the decoding schema to existing entity ids and declared names. Both examples below are from the demo's fault-injected run, and both turns committed on attempt 2.</p>
+<div class="stackfig">
+<figure style="margin:0">
+<pre><code>[AST FAILURE] 1 expression(s) rejected by the AST sandbox
+  - constraint 'c_right_of': unknown name
+    'circle_1_radius' (declared variables: circle_1_cx,
+    circle_1_cy, circle_1_r); did you mean 'circle_1_r',
+    'circle_1_cy', 'circle_1_cx'? at col 0 [Name]
+    circle_1_radius - circle_1_r == rect_1.right + layout.gap
+    ^^^^^^^^^^^^^^^</code></pre>
+<figcaption>Turn 2 with an unknown variable injected. The caret points at the column the AST node reports.</figcaption>
+</figure>
+<figure style="margin:0">
+<pre><code>[UNSAT FAILURE] constraints are jointly unsatisfiable;
+  minimal conflicting set: c_above,
+  axiom:ellipse_1:inside_top, axiom:ellipse_1:min_ry
+  Minimal conflicting constraint set (unsat core):
+    * c_above [plan]: ellipse_1_cy - ellipse_1_ry
+        == circle_1.top + 600  # above circle_1
+    * axiom:ellipse_1:inside_top [axiom]: ellipse_1_cy
+        + ellipse_1_ry &lt;= canvas.top  # must stay on the canvas
+    * axiom:ellipse_1:min_ry [axiom]: ellipse_1_ry &gt;= 1</code></pre>
+<figcaption>Turn 3 with an off-canvas constraint injected. The core names the model's clause and the two domain axioms it collides with. Lines are wrapped here for width.</figcaption>
+</figure>
+</div>
+<p style="margin-top:22px"><code>backend</code> and <code>internal</code> failures stop the turn at once. Every other stage is repairable. When the attempts run out, the turn returns <code>status="failed"</code> with the last rendered feedback in <code>error</code>.</p>
+</div>
+</section>
+
+<section class="band" id="ambiguity">
+<div class="wrap">
+<h2>Two readings that disagree stop the turn</h2>
+<p class="intro">With <code>check_ambiguity</code> on, the first verified plan is dry-run, a second plan is sampled at temperature 0.4, and <code>EquivalenceChecker.check</code> asks Z3 whether the two can produce different operation arguments. If they can, the turn returns <code>ambiguous</code> with a question and commits nothing.</p>
+<figure>
+<div class="scroll">
+<svg class="dia" style="--mw:880px" viewBox="0 0 1160 300" role="img" aria-label="Equivalence decision. Two verified plans are compared structurally; a concrete difference blocks as structural. Otherwise each plan's effective specification is built in a private namespace with pins, and Z3 checks whether any argument can differ. Unsat means equivalent (z3-proof or z3-pinned) and commits. Sat gives a z3-witness that blocks with a question. Unknown or an error falls back to a concrete comparison that blocks if arguments differ.">
+<defs>
+<marker id="e1" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mk"/></marker>
+<marker id="e1a" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mka"/></marker>
+<marker id="e1r" viewBox="0 0 10 10" refX="8" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="mkr"/></marker>
+</defs>
+<rect class="bx" x="20" y="120" width="160" height="60" rx="8"/>
+<text class="tb" x="36" y="145">Plans A and B</text><text class="ts" x="36" y="165">both verified</text>
+<path class="ed" d="M180 150 H218" marker-end="url(#e1)"/>
+<rect class="bx" x="220" y="120" width="200" height="60" rx="8"/>
+<text class="tm tb" x="236" y="145">_structure</text><text class="ts" x="236" y="165">ops, entities, literal args</text>
+<path class="edr" d="M320 120 V66" marker-end="url(#e1r)"/>
+<text class="ts" x="330" y="98">concrete difference</text>
+<rect class="bxr" x="220" y="12" width="200" height="52" rx="8"/>
+<text class="tm tb tr" x="236" y="35">structural</text><text class="ts" x="236" y="54">blocks: ask the user</text>
+<path class="ed" d="M420 150 H488" marker-end="url(#e1)"/>
+<text class="ts" x="454" y="141" text-anchor="middle">symbolic</text>
+<rect class="bx" x="490" y="120" width="220" height="60" rx="8"/>
+<text class="tm tb" x="506" y="145">_effective + pins</text><text class="ts" x="506" y="165">A__ and B__ Z3 namespaces</text>
+<path class="ed" d="M710 150 H748" marker-end="url(#e1)"/>
+<rect class="bx" x="750" y="120" width="200" height="60" rx="8"/>
+<text class="tb" x="766" y="145">Z3 query</text><text class="tm ts" x="766" y="165">E_A ∧ E_B ∧ ⋁(a ≠ b)</text>
+<path class="eda" d="M950 132 H975 V48 H1006" marker-end="url(#e1a)"/>
+<text class="ts" x="982" y="100">unsat</text>
+<rect class="bxa" x="1008" y="20" width="142" height="56" rx="8"/>
+<text class="tm tb ta" x="1022" y="43">z3-proof</text><text class="ts" x="1022" y="63">or z3-pinned: commit</text>
+<path class="edr" d="M950 156 H1006" marker-end="url(#e1r)"/>
+<text class="ts" x="978" y="150" text-anchor="middle">sat</text>
+<rect class="bxr" x="1008" y="122" width="142" height="56" rx="8"/>
+<text class="tm tb tr" x="1022" y="145">z3-witness</text><text class="ts" x="1022" y="165">blocks: question</text>
+<path class="ed" d="M850 180 V252 H1006" marker-end="url(#e1)"/>
+<text class="ts" x="860" y="222">unknown or error</text>
+<rect class="bxr" x="1008" y="224" width="142" height="56" rx="8"/>
+<text class="tm tb tr" x="1022" y="247">concrete</text><text class="ts" x="1022" y="267">blocks if args differ</text>
+</svg>
+</div>
+<figcaption><code>loop/equivalence.py</code>. Each effective specification holds the plan's bounds and required constraints, its objective fixed at the optimum, and every soft constraint or hint the solver satisfied that stays exactly consistent. A pin fixes a variable the plan left free to the solver's own choice, which turns a proof into <code>z3-pinned</code>. If no second plan verifies, the orchestrator reports <code>inconclusive</code> and commits the first.</figcaption>
+</figure>
+
+<h3>Observed: “draw a small circle next to it”</h3>
+<div class="stackfig">
+<figure style="margin:0">
+<div class="scroll">
+<svg class="dia" style="--mw:520px" viewBox="0 0 840 370" role="img" aria-label="Canvas after two turns: rect_1 at the bottom-left and circle_1 to its right. Interpretation A puts a radius-20 circle at cx 252, right of circle_1. Interpretation B puts it at cx 100, left of circle_1 and over the rectangle. Both keep a 16-unit gap.">
+<rect class="paper" x="40" y="20" width="780" height="312"/>
+<path class="grid" d="M300 20 V332 M560 20 V332 M40 124 H820 M40 228 H820"/>
+<rect x="40" y="124" width="312" height="208" fill="blue" fill-opacity=".22" stroke="blue" stroke-width="2"/>
+<circle cx="497.6" cy="228" r="104" fill="red" fill-opacity=".22" stroke="red" stroke-width="2"/>
+<circle cx="695.2" cy="228" r="52" fill="#0a6bc4" fill-opacity=".12" stroke="#0a6bc4" stroke-width="2.5" stroke-dasharray="7 5"/>
+<circle cx="300" cy="228" r="52" fill="#c8285a" fill-opacity=".12" stroke="#c8285a" stroke-width="2.5" stroke-dasharray="7 5"/>
+<text class="tp" x="54" y="146">rect_1</text>
+<text class="tp" x="497.6" y="276" text-anchor="middle">circle_1</text>
+<text x="695.2" y="164" text-anchor="middle" style="fill:#0a6bc4;font-weight:600">A: cx = 252</text>
+<text x="300" y="164" text-anchor="middle" style="fill:#c8285a;font-weight:600">B: cx = 100</text>
+<path class="dim" d="M352 228 H393.6 M601.6 228 H643.2"/>
+<text class="tq" x="372.8" y="220" text-anchor="middle">16</text>
+<text class="tq" x="622.4" y="220" text-anchor="middle">16</text>
+<g class="ts" text-anchor="middle"><text x="40" y="352">0</text><text x="300" y="352">100</text><text x="560" y="352">200</text><text x="820" y="352">300</text></g>
+<g class="ts" text-anchor="end"><text x="32" y="336">0</text><text x="32" y="232">40</text><text x="32" y="128">80</text><text x="32" y="24">120</text></g>
+</svg>
+</div>
+<figcaption>Canvas region 0–300 × 0–120 after the first two turns. The two samples agree on <code>cy = 40</code> and <code>r = 20</code> and differ only in <code>cx</code>.</figcaption>
+</figure>
+<pre><code>status    ambiguous
+method    z3-witness   (check took about 7 ms)
+witness   A: circle_2#0.cx = 252, cy = 40, r = 20
+          B: circle_2#0.cx = 100, cy = 40, r = 20
+
+Your request 'draw a small circle next to it' is
+ambiguous. Interpretation A: on the right of
+circle_1. Interpretation B: on the left of
+circle_1. They produce different results
+(circle_2.cx: 252 vs 100). Which one did you mean?
+
+next turn  "draw an ellipse above it"
+           committed, method z3-proof</code></pre>
+</div>
+
+<div class="tbl"><table>
+<thead><tr><th>Method</th><th>Meaning</th><th>Blocks commit</th></tr></thead>
+<tbody>
+<tr><td><code>z3-proof</code></td><td>No pair of models can disagree on any argument</td><td>No</td></tr>
+<tr><td><code>z3-pinned</code></td><td>Equivalent once free variables are pinned to the solver's choice</td><td>No</td></tr>
+<tr><td><code>structural</code></td><td>Different op count, op names, existing entities or literal arguments</td><td>Yes</td></tr>
+<tr><td><code>z3-witness</code></td><td>Z3 found a model where an argument differs; it becomes the question</td><td>Yes</td></tr>
+<tr><td><code>concrete</code></td><td>Z3 could not decide; the computed arguments are compared directly</td><td>Yes, if they differ</td></tr>
+<tr><td><code>inconclusive</code></td><td>No second sample verified (set by the orchestrator)</td><td>No</td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="state">
+<div class="wrap">
+<h2>One SQLite connection makes a turn atomic</h2>
+<p class="intro"><code>WorldState</code> and <code>SkillMemory</code> open their tables on the same connection and share one savepoint stack. Entity changes, the command tape, the turn log and the learned skill template therefore commit or roll back together.</p>
+<figure>
+<div class="scroll">
+<svg class="dia" style="--mw:900px" viewBox="0 0 1100 420" role="img" aria-label="SQLite tables on one connection. WorldState owns sessions, entities, turns and commands. SkillMemory owns tools with its FTS5 index tool_index, and skills with its FTS5 index skill_index, joined by rowid.">
+<rect class="fr" x="8" y="8" width="1084" height="404" rx="12"/>
+<text class="tb" x="28" y="36">One sqlite3 connection</text>
+<text class="ts" x="210" y="36">isolation_level=None, WAL for files, one savepoint stack</text>
+<text class="tb" x="28" y="68">WorldState</text>
+<text class="tb" x="668" y="68">SkillMemory</text>
+<path class="ed dash" d="M650 52 V396"/>
+<g>
+<rect class="bx" x="28" y="80" width="210" height="234" rx="7"/><path class="hl" d="M28 114 H238"/>
+<text class="tm tb" x="42" y="102">entities</text>
+<g class="tm"><text x="42" y="134">session_id <tspan class="ta">PK</tspan></text><text x="42" y="153">entity_id <tspan class="ta">PK</tspan></text><text x="42" y="172">entity_type</text><text x="42" y="191">attributes_json</text><text x="42" y="210">derived_json</text><text x="42" y="229">created_turn</text><text x="42" y="248">turn_id</text><text x="42" y="267">created_seq</text><text x="42" y="286">mention_seq</text><text x="42" y="305">updated_at</text></g>
+</g>
+<text class="ts" x="28" y="340">mention_seq ranks “it” (recency)</text>
+<text class="ts" x="28" y="358">created_seq ranks “the first X”</text>
+<g>
+<rect class="bx" x="258" y="80" width="180" height="120" rx="7"/><path class="hl" d="M258 114 H438"/>
+<text class="tm tb" x="272" y="102">sessions</text>
+<g class="tm"><text x="272" y="134">session_id <tspan class="ta">PK</tspan></text><text x="272" y="153">domain</text><text x="272" y="172">turn</text><text x="272" y="191">seq</text></g>
+<rect class="bx" x="458" y="80" width="180" height="139" rx="7"/><path class="hl" d="M458 114 H638"/>
+<text class="tm tb" x="472" y="102">turns</text>
+<g class="tm"><text x="472" y="134">session_id <tspan class="ta">PK</tspan></text><text x="472" y="153">turn_id <tspan class="ta">PK</tspan></text><text x="472" y="172">utterance</text><text x="472" y="191">plan_json</text><text x="472" y="210">result_json</text></g>
+<rect class="bx" x="258" y="230" width="180" height="120" rx="7"/><path class="hl" d="M258 264 H438"/>
+<text class="tm tb" x="272" y="252">commands</text>
+<g class="tm"><text x="272" y="284">session_id <tspan class="ta">PK</tspan></text><text x="272" y="303">seq <tspan class="ta">PK</tspan></text><text x="272" y="322">turn_id</text><text x="272" y="341">command_json</text></g>
+</g>
+<text class="ts" x="458" y="252">session key:</text>
+<text class="tm ts" x="458" y="270">len(domain):domain/id</text>
+<g>
+<rect class="bx" x="668" y="80" width="190" height="120" rx="7"/><path class="hl" d="M668 114 H858"/>
+<text class="tm tb" x="682" y="102">tools</text>
+<g class="tm"><text x="682" y="134">id <tspan class="ta">PK</tspan></text><text x="682" y="153">name <tspan class="ta">UNIQUE</tspan></text><text x="682" y="172">domain</text><text x="682" y="191">spec_json</text></g>
+<rect class="bx" x="910" y="80" width="170" height="120" rx="7"/><path class="hl" d="M910 114 H1080"/>
+<text class="tm tb" x="924" y="102">tool_index <tspan class="ts">FTS5</tspan></text>
+<g class="tm"><text x="924" y="134">name</text><text x="924" y="153">domain</text><text x="924" y="172">description</text><text x="924" y="191">tags</text></g>
+<path class="eda" d="M858 140 H910"/><text class="tt ta" x="884" y="132" text-anchor="middle">rowid</text>
+<rect class="bx" x="668" y="230" width="190" height="158" rx="7"/><path class="hl" d="M668 264 H858"/>
+<text class="tm tb" x="682" y="252">skills</text>
+<g class="tm"><text x="682" y="284">id <tspan class="ta">PK</tspan></text><text x="682" y="303">domain</text><text x="682" y="322">intent</text><text x="682" y="341">intent_norm</text><text x="682" y="360">plan_json</text><text x="682" y="379">uses</text></g>
+<rect class="bx" x="910" y="230" width="170" height="63" rx="7"/><path class="hl" d="M910 264 H1080"/>
+<text class="tm tb" x="924" y="252">skill_index <tspan class="ts">FTS5</tspan></text>
+<text class="tm" x="924" y="284">intent</text>
+<path class="eda" d="M858 290 H910"/><text class="tt ta" x="884" y="282" text-anchor="middle">rowid</text>
+<text class="ts" x="910" y="326">porter unicode61 tokenizer</text>
+<text class="ts" x="910" y="344">UNIQUE(domain, intent_norm)</text>
+</g>
+</svg>
+</div>
+<figcaption>Every table that changes during a turn is on one connection. There are no secondary indexes; lookups use the primary keys. File databases (<code>NESY_DB</code>) use WAL; the default is <code>:memory:</code>.</figcaption>
+</figure>
+
+<div class="stackfig">
+<div>
+<h3>Coreference is a ranked table</h3>
+<p>The model resolves “it” and “the first rectangle” only against this table, from <code>prompt_summary</code>, and records each choice in <code>coreference_map</code>. The table below was observed after the four canonical drawing turns (at most 24 rows are shown).</p>
+<p><strong>Tool retrieval.</strong> The utterance is tokenized, each token quoted and OR-ed (so text cannot inject MATCH syntax) and ranked with <code>bm25(tool_index, 4.0, 0.5, 2.0, 3.0)</code> over name, domain, description and tags. Short results are padded with the domain's other tools.</p>
+<p><strong>Skill templates.</strong> <code>record_skill</code> runs inside the commit savepoint, so only plans that verified and executed are stored, keyed by normalized intent. The best three matching templates come back as <code>VERIFIED EXAMPLES</code>.</p>
+</div>
+<pre><code>WORLD STATE (4 entities; rank 1 = most recently mentioned):
+| rank | id | type | … | read-only constants (use as &lt;id&gt;.&lt;name&gt;) |
+| 1 | square_1 | rect | … | bottom=30 cx=60 cy=40 height=20 left=50 right=70 …
+| 2 | rect_1 | rect | … | bottom=0 cx=60 cy=40 height=80 left=0 right=120 …
+| 3 | ellipse_1 | ellipse | … | bottom=96 cx=176 cy=126 height=60 left=116 …
+| 4 | circle_1 | circle | … | bottom=0 cx=176 cy=40 height=80 left=136 …
+Most recently mentioned entity ('it'/'its'): square_1
+Creation order ('the first X'): rect_1, circle_1,
+                                ellipse_1, square_1</code></pre>
+</div>
+<p class="asof" style="margin-top:8px">Trimmed for width: the real table also has an attributes column, and each row continues with <code>top</code> and <code>width</code>.</p>
+</div>
+</section>
+
+<section class="band" id="domains">
+<div class="wrap">
+<h2>Domains contribute only deterministic code</h2>
+<p class="intro">A domain subclasses <code>DomainPlugin</code>, declares operations with <code>@deterministic_op</code>, and encodes its invariants as axioms, so a violation surfaces as a named clause in an unsat core. The typed signature of each op becomes a Pydantic model (<code>extra="forbid"</code>, <code>allow_inf_nan=False</code>), the decoding grammar for its arguments, and its MCP <code>inputSchema</code>. Handlers return an <code>OpOutcome</code> and never write to the database themselves.</p>
+
+<div class="tbl"><table class="mx">
+<thead><tr><th>Hook</th><th>Construction</th><th>Context</th><th>Verify</th><th>Execute</th><th>After commit</th></tr></thead>
+<tbody>
+<tr><td><code>tool_specs()</code>, <code>mock_rules()</code></td><td><span class="dot"></span></td><td></td><td></td><td></td><td></td></tr>
+<tr><td><code>macros()</code></td><td><span class="dot"></span></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
+<tr><td><code>prompt_guide()</code>, <code>turn_guidance()</code></td><td></td><td><span class="dot"></span></td><td></td><td></td><td></td></tr>
+<tr><td><code>constants(state)</code></td><td></td><td><span class="dot"></span></td><td><span class="dot"></span></td><td></td><td></td></tr>
+<tr><td><code>axioms()</code>, <code>plan_axioms()</code></td><td></td><td></td><td><span class="dot"></span></td><td></td><td></td></tr>
+<tr><td><code>validate_args()</code></td><td></td><td></td><td><span class="dot"></span></td><td><span class="dot"></span></td><td></td></tr>
+<tr><td><code>check_generated_plan()</code></td><td></td><td></td><td><span class="dot o"></span></td><td></td><td></td></tr>
+<tr><td><code>resolve_entity_id()</code>, <code>preconditions()</code>, <code>execute()</code>, <code>derive()</code></td><td></td><td></td><td></td><td><span class="dot"></span></td><td></td></tr>
+<tr><td><code>artifacts(state)</code></td><td></td><td></td><td></td><td></td><td><span class="dot"></span></td></tr>
+</tbody></table></div>
+<p class="asof">Hollow dot: generated samples only, not <code>execute_plan</code>. New domains register under the <code>nesy.domains</code> entry-point group; built-in names cannot be overridden.</p>
+
+<h3>drawing: an 800 × 600 canvas with the origin at the bottom-left</h3>
+<div class="stackfig">
+<figure style="margin:0">
+<div class="scroll">
+<svg class="dia" style="--mw:520px" viewBox="0 0 840 530" role="img" aria-label="The canonical four-turn drawing: rect_1 120 by 80 at the origin, circle_1 radius 40 to its right with a 16-unit gap, ellipse_1 above the circle with a 16-unit gap, and square_1 20 by 20 centred in rect_1.">
+<rect class="paper" x="48" y="16" width="768" height="480"/>
+<path class="grid" d="M288 16 V496 M528 16 V496 M48 256 H816"/>
+<rect x="48" y="304" width="288" height="192" fill="blue" fill-opacity=".22" stroke="blue" stroke-width="2"/>
+<circle cx="470.4" cy="400" r="96" fill="red" fill-opacity=".22" stroke="red" stroke-width="2"/>
+<ellipse cx="470.4" cy="193.6" rx="144" ry="72" fill="green" fill-opacity=".22" stroke="green" stroke-width="2"/>
+<rect x="168" y="376" width="48" height="48" fill="blue" fill-opacity=".22" stroke="blue" stroke-width="2"/>
+<text class="tp" x="62" y="326"><tspan font-weight="700">1</tspan>  rect_1</text>
+<text class="tp" x="470.4" y="404" text-anchor="middle"><tspan font-weight="700">2</tspan>  circle_1</text>
+<text class="tp" x="470.4" y="198" text-anchor="middle"><tspan font-weight="700">3</tspan>  ellipse_1</text>
+<text class="tp" x="192" y="366" text-anchor="middle"><tspan font-weight="700">4</tspan>  square_1</text>
+<path class="dim" d="M336 440 H374.4 M470.4 265.6 V304"/>
+<text class="tq" x="355" y="432" text-anchor="middle">16</text>
+<text class="tq" x="480" y="290">16</text>
+<g class="ts" text-anchor="middle"><text x="48" y="516">0</text><text x="288" y="516">100</text><text x="528" y="516">200</text><text x="768" y="516">300</text></g>
+<g class="ts" text-anchor="end"><text x="40" y="500">0</text><text x="40" y="260">100</text><text x="40" y="20">200</text></g>
+</svg>
+</div>
+<figcaption>Region 0–320 × 0–200 of the canvas, redrawn from the committed command tape. <code>layout.gap</code> is 16. The SVG artifact flips y: <code>y_svg = 600 − (y + height)</code> for rectangles.</figcaption>
+</figure>
+<div class="tbl" style="margin:0"><table>
+<thead><tr><th>Turn</th><th>Resolved</th><th>Verified command</th></tr></thead>
+<tbody>
+<tr><td>draw a rectangle of length 120 and width 80 in the bottom left corner</td><td></td><td><code>draw_rect rect_1 x=0 y=0 width=120 height=80</code></td></tr>
+<tr><td>draw a circle on its right</td><td>its → <code>rect_1</code></td><td><code>draw_circle circle_1 cx=176 cy=40 r=40</code></td></tr>
+<tr><td>draw an ellipse above it</td><td>it → <code>circle_1</code></td><td><code>draw_ellipse ellipse_1 cx=176 cy=126 rx=60 ry=30</code></td></tr>
+<tr><td>draw a small square inside the first rectangle</td><td>the first rectangle → <code>rect_1</code></td><td><code>draw_rect square_1 x=50 y=30 width=20 height=20</code></td></tr>
+</tbody></table>
+<p style="margin-top:14px;font-size:14.5px">Ops: <code>draw_rect</code>, <code>draw_circle</code>, <code>draw_ellipse</code>, <code>draw_line</code> (create); <code>move_shape</code>, <code>set_color</code>, <code>delete_shape</code> (existing). Axioms keep every shape inside the canvas with positive size (<code>inside_left</code> … <code>min_ry</code>). Artifact: <code>drawing.svg</code>.</p>
+</div>
+</div>
+
+<h3>scheduling: integer minutes, one named non-overlap axiom per conflict</h3>
+<figure>
+<div class="scroll">
+<svg class="dia" style="--mw:760px" viewBox="0 0 1000 210" role="img" aria-label="Committed schedule from 09:00 to 17:00. Alice busy 09:00 to 10:30, design review 10:30 to 11:30. Bob in the design review, sync 11:30 to 12:00, busy 13:00 to 14:00, workshop 14:00 to 16:00.">
+<defs><pattern id="sch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0 V8" class="ed"/></pattern></defs>
+<rect class="z1" x="110" y="40" width="840" height="44"/>
+<rect class="z1" x="110" y="100" width="840" height="44"/>
+<text class="tb" x="20" y="67">Alice</text>
+<text class="tb" x="20" y="127">Bob</text>
+<rect x="110" y="40" width="157.5" height="44" fill="url(#sch)" class="hl"/>
+<rect x="530" y="100" width="105" height="44" fill="url(#sch)" class="hl"/>
+<text class="ts" x="188.75" y="67" text-anchor="middle">busy</text>
+<text class="ts" x="582.5" y="127" text-anchor="middle">busy</text>
+<rect class="ev" x="268" y="42" width="104" height="40" rx="5"/>
+<rect class="ev" x="268" y="102" width="104" height="40" rx="5"/>
+<rect class="ev" x="374" y="102" width="50" height="40" rx="5"/>
+<rect class="ev" x="636" y="102" width="208" height="40" rx="5"/>
+<g text-anchor="middle"><text class="evt" x="320" y="67">design review</text><text class="evt" x="320" y="127">design review</text><text class="evt" x="399" y="127">sync</text><text class="evt" x="740" y="127">workshop</text></g>
+<path class="ed dash" d="M425 30 V150"/>
+<text class="ts" x="425" y="24" text-anchor="middle">noon</text>
+<path class="ed" d="M110 164 H950"/>
+<g class="ts" text-anchor="middle"><text x="110" y="184">09:00</text><text x="215" y="184">10:00</text><text x="320" y="184">11:00</text><text x="425" y="184">12:00</text><text x="530" y="184">13:00</text><text x="635" y="184">14:00</text><text x="740" y="184">15:00</text><text x="845" y="184">16:00</text><text x="950" y="184">17:00</text></g>
+</svg>
+</div>
+<figcaption>The demo session as committed (busy blocks by <code>direct</code>, events by CP-SAT). “Right after that meeting” resolved to <code>design_review</code>. The sixth request, a three-hour offsite with Alice before 11:00, failed after four attempts with the core <code>c_duration</code>, <code>c_before</code>, <code>axiom:offsite:day_start</code>.</figcaption>
+</figure>
+<p>Ops: <code>block_window</code>, <code>create_event</code>, <code>move_event</code> (keeps the duration), <code>cancel_event</code>. Macros <code>HM(h, m)</code> and <code>Hours(h)</code>. Axioms: <code>day_start</code>, <code>day_end</code>, <code>min_duration</code>, and one <code>axiom:&lt;id&gt;:free:&lt;other&gt;</code> = <code>NoOverlap(…)</code> per conflicting busy block or event, which is why a core names the exact meeting in the way. Artifact: <code>schedule.txt</code>.</p>
+
+<h3>engineering: unit-safe sizing and budget guardrails</h3>
+<div class="cards">
+<div class="card"><h4>Hydraulic cylinder</h4><p>“size a hydraulic cylinder to deliver 50 kN at 3000 psi”, solved by SymPy + Pint:</p><ul><li>bore 0.0554779 m (55.478 mm)</li><li>piston area 0.0024173 m²</li><li>pressure 20.684 MPa</li></ul></div>
+<div class="card"><h4>Motor</h4><p>“select a motor for 2 kW at 1500 rpm”, solved by SymPy + Pint:</p><ul><li>torque 12.7324 N·m</li><li>speed 157.08 rad/s</li></ul><p style="margin-top:8px">Before commit, <code>check_generated_plan</code> recomputes bore (<code>d = 2√(F/p)/√π</code>) or torque (<code>T = P/ω</code>) in SI units, within relative tolerance 1e-3.</p></div>
+<div class="card"><h4>Budget policy</h4><p>Axioms per allocation: <code>vp_policy</code> = <code>Implies(amount &gt; 50000, signoff)</code>, <code>single_cap</code> (250k), <code>remaining_budget</code> (of 500k), <code>positive</code>, <code>whole_cents</code>.</p><ul><li>$120k: committed by Z3 with sign-off forced true</li><li>$900k: failed; core <code>c_amount</code>, <code>remaining_budget</code></li></ul></div>
+</div>
+<p class="asof">The $900k request also breaks the $250k single cap. Z3 returned one minimal core, which named the remaining budget.</p>
+</div>
+</section>
+
+<section class="band" id="interfaces">
+<div class="wrap">
+<h2>Three backends behind one interface, three ways in</h2>
+<p class="intro">Every backend implements <code>StructuredLLMBackend.generate(GenerationRequest) → RawGeneration</code>. <code>NESY_BACKEND</code> picks one, and the default is the offline mock, so every command works without a model.</p>
+<div class="tbl"><table>
+<thead><tr><th>Backend</th><th>Output constraint</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>mock</code><br>DeterministicMockBackend</td><td>Rules emit valid plans</td><td>Each domain's offline parser (<code>MockRule</code>, full-match regex); alternatives for the second sample; eight fault injectors that break a plan until the matching repair signal appears in the feedback</td></tr>
+<tr><td><code>mlx</code><br>MLXOutlinesBackend</td><td>Outlines JSON-schema logits processor</td><td>Lazy <code>mlx_lm</code> and <code>outlines</code>; Qwen3 thinking off; 16 cached generators; without Outlines, unconstrained generation and Verify → Repair; no request timeout</td></tr>
+<tr><td><code>openai</code><br>OpenAICompatibleBackend</td><td><code>response_format: json_schema</code></td><td>vllm-mlx, LM Studio, Ollama; HTTP in a child process killed at the 180 s deadline; no redirects; proxies bypassed only for loopback; 16 MiB cap; bearer key redacted from errors</td></tr>
+</tbody></table></div>
+
+<div class="two">
+<div>
+<h3>Command line</h3>
+<div class="tbl"><table>
+<thead><tr><th>Command</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>nesy demo</code></td><td>Five sections, writes SVG and JSON, exits 1 on any failed check</td></tr>
+<tr><td><code>nesy repl</code></td><td><code>-d drawing</code>: interactive turns; <code>:state</code>, <code>:tape</code>, <code>:tools</code>, <code>:save</code>, <code>:quit</code></td></tr>
+<tr><td><code>nesy run</code></td><td>Runs the given utterances in order; <code>-d</code>, <code>--json</code>, <code>--out-dir</code></td></tr>
+<tr><td><code>nesy tools</code></td><td>BM25 tool ranking for <code>-q</code>, or MCP schemas with <code>--json</code></td></tr>
+<tr><td><code>nesy bench</code></td><td>p50, p95 and mean of the drawing turns on the mock backend</td></tr>
+<tr><td><code>nesy mcp</code></td><td>MCP server on stdio</td></tr>
+</tbody></table></div>
+</div>
+<div>
+<h3>MCP server</h3>
+<div class="tbl"><table>
+<thead><tr><th>Tool</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td><code>nesy_run_turn</code></td><td><code>run_turn</code> in a session</td></tr>
+<tr><td><code>nesy_plan_schema</code></td><td>Schema and rules, so the host model writes the plan</td></tr>
+<tr><td><code>nesy_execute_plan</code></td><td>Verify and commit a host-written plan</td></tr>
+<tr><td><code>nesy_world_state</code>, <code>nesy_artifacts</code></td><td>Read state; cold sessions via a read-only snapshot</td></tr>
+<tr><td><code>nesy_list_domains</code></td><td>Domains and their ops</td></tr>
+<tr><td><code>&lt;domain&gt;.&lt;op&gt;</code></td><td>One op as a one-op <code>direct</code> plan</td></tr>
+</tbody></table></div>
+</div>
+</div>
+<p>Newline-delimited JSON-RPC 2.0, protocol versions 2025-06-18, 2025-03-26 and 2024-11-05 (batches only under 2025-03-26). Arguments are validated against each tool's <code>inputSchema</code> before a session is created. At most 32 sessions: with a persistent <code>NESY_DB</code> the least recently used one is closed and evicted; with <code>:memory:</code> new sessions past the limit are refused, so committed state is never dropped. Non-mock sessions share one backend, so model weights load once.</p>
+
+<h3>Configuration</h3>
+<div class="tbl"><table>
+<thead><tr><th>Field</th><th>Default</th><th>Environment</th></tr></thead>
+<tbody>
+<tr><td><code>backend</code></td><td><code>mock</code></td><td><code>NESY_BACKEND</code></td></tr>
+<tr><td><code>model</code></td><td><code>mlx-community/Qwen3-8B-4bit</code></td><td><code>NESY_MODEL</code></td></tr>
+<tr><td><code>base_url</code></td><td><code>http://localhost:8000/v1</code></td><td><code>NESY_BASE_URL</code></td></tr>
+<tr><td><code>api_key</code></td><td>none</td><td><code>NESY_API_KEY</code></td></tr>
+<tr><td><code>max_retries</code></td><td>3 (0–10)</td><td><code>NESY_MAX_RETRIES</code></td></tr>
+<tr><td><code>check_ambiguity</code></td><td>false</td><td><code>NESY_CHECK_AMBIGUITY</code></td></tr>
+<tr><td><code>db_path</code></td><td><code>:memory:</code></td><td><code>NESY_DB</code></td></tr>
+<tr><td><code>top_k_tools</code>, <code>top_k_examples</code></td><td>8, 3</td><td></td></tr>
+<tr><td><code>temperature</code>, <code>ambiguity_temperature</code></td><td>0.0, 0.4</td><td></td></tr>
+<tr><td><code>solver_timeout_ms</code>, <code>max_tokens</code>, <code>request_timeout_s</code></td><td>10,000, 2,048, 180</td><td></td></tr>
+</tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="tests">
+<div class="wrap">
+<h2>Tested offline, checked against live models</h2>
+<p class="intro">The default run collects 421 tests on the deterministic backend, all passing at 09:55 on 2026-12-06; three more marked <code>live_llm</code> run only with <code>-m live_llm</code>. <code>nesy demo</code> on the mock backend passed 22 of 22 checks on 2026-12-06. Logs from 2026-12-05 in the git-ignored <code>demo_out/</code> record the three live tests passing against Qwen3-8B-4bit, Qwen3-30B-A3B-4bit and Qwen3-30B-A3B-Instruct-2507-4bit; they were not re-run for this page.</p>
+<div class="two">
+<div class="tbl" style="margin:0"><table>
+<thead><tr><th>Area</th><th>Test files</th></tr></thead>
+<tbody>
+<tr><td>Sandbox</td><td><code>test_ast_sandbox</code></td></tr>
+<tr><td>Solvers and units</td><td><code>test_solvers_z3_kiwi</code>, <code>test_solvers_ortools_sympy</code>, <code>test_solver_review</code></td></tr>
+<tr><td>State and memory</td><td><code>test_world_state_and_memory</code>, <code>test_session_review</code></td></tr>
+<tr><td>Loop and equivalence</td><td><code>test_modulo_repair_and_equiv</code>, <code>test_review_regressions</code></td></tr>
+<tr><td>Domains</td><td><code>test_drawing_multiturn</code>, <code>test_scheduling_and_policy</code>, <code>test_engineering_generated_sizing</code>, <code>test_domain_review</code>, <code>test_demo_semantics</code></td></tr>
+<tr><td>Interfaces</td><td><code>test_cli_mcp</code> (including the README <code>ShelfDomain</code>), <code>test_interface_review</code></td></tr>
+<tr><td>Audit regressions</td><td><code>test_audit_regressions</code>, <code>test_deep_audit_fixes</code></td></tr>
+<tr><td>Live</td><td><code>test_live_mlx</code></td></tr>
+</tbody></table></div>
+<div class="tbl" style="margin:0"><table>
+<thead><tr><th>Demo section</th><th class="num">Checks</th></tr></thead>
+<tbody>
+<tr><td>drawing (Kiwi)</td><td class="num">8</td></tr>
+<tr><td>scheduling (CP-SAT)</td><td class="num">5</td></tr>
+<tr><td>engineering (SymPy + Z3)</td><td class="num">4</td></tr>
+<tr><td>self-repair (fault injection, mock only)</td><td class="num">3</td></tr>
+<tr><td>ambiguity (two samples + Z3)</td><td class="num">2</td></tr>
+</tbody></table></div>
+</div>
+</div>
+</section>
+
+</main>
+
+<footer class="plate band foot">
+<div class="wrap">
+<p><strong>About this page.</strong> Written from the source in <code>src/nesy/</code> as it stood on 2026-12-06, not from the design plan. Sample outputs were produced by running the code with <code>NESY_BACKEND=mock</code>. Diagrams are inline SVG; the page loads nothing from the network. The same material, with more detail, is in markdown beside this file:</p>
+<ul>
+<li><a href="README.md">README</a>, <a href="01-overview.md">01 Overview</a>, <a href="02-turn-lifecycle.md">02 Turn lifecycle</a>, <a href="03-verification-and-solvers.md">03 Verification and solvers</a></li>
+<li><a href="04-equivalence-and-ambiguity.md">04 Equivalence and ambiguity</a>, <a href="05-state-and-memory.md">05 State and memory</a>, <a href="06-domains.md">06 Domains</a>, <a href="07-interfaces.md">07 Interfaces and operations</a></li>
+</ul>
+</div>
+</footer>
+</body>
+</html>

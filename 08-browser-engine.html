@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>08 — Browser Engine (nesy-web) — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link active" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="08-browser-engine-nesy-web">08 — Browser Engine (<code>nesy-web</code>)</h1>
+<p><code>nesy-web</code> ports the <code>nesy</code> neuro-symbolic engine to a <strong>100% client-side, CPU-only browser runtime</strong> under <code>web/</code>, verified differentially against the Python <code>nesy</code> oracle across 521 golden parity fixtures (<code>tests/golden_parity/</code>), 260 AST fuzz cases, and 34 Python Z3-checked inclusion-minimal <code>UNSAT</code> cores.</p>
+<p>See <a href="browser-cpu-architecture-plan.html">BROWSER_CPU_ARCHITECTURE_PLAN.md</a> for the full Revision 2 specification, <a href="phase0-benchmark-report.html">phase0-benchmark-report.md</a> for WASM SIMD throughput numbers, and <a href="phase5-eval-report.html">phase5-eval-report.md</a> for live distilled student evaluation results.</p>
+<hr />
+<h2 id="1-two-tier-ir-shared-declarative-manifests">1. Two-Tier IR &amp; Shared Declarative Manifests</h2>
+<p>Instead of having a tiny quantized browser model emit raw constraints and floating-point arithmetic, <code>nesy-web</code> splits planning into two deterministic stages shared between Python and TypeScript:</p>
+<pre><code class="language-text">utterance
+  │
+  ▼  SpanPreTagger  (src/nesy/core/intent_schemas.py ↔ web/packages/core/src/intent_schema.ts)
+SpanTable { numbers: {n}, times: {t}, texts: {x}, refs }   (exact string lexemes, zero raw floats)
+  │
+  ▼  Tier-0 (100%-span PEG / protected SHA-256 skeleton cache) OR Tier-2 (wllama + dynamic GBNF)
+IntentPlan  (kind: &quot;commit&quot; | &quot;abstain&quot;, @e aliases, same-turn {s: idx} refs, AffineExpr, tri-state bools)
+  │
+  ▼  Deterministic Lowerer  (src/nesy/core/lowering.py ↔ web/packages/core/src/lowering.ts)
+     + Span-Consumption Verification + check_generated_plan
+FormalPlan  →  Exact BigInt Solvers  →  TolerantNumericBuilder re-verify  →  SAVEPOINT commit
+</code></pre>
+<p>Shared machine-readable artifacts live in <code>domains_spec/</code>:</p>
+<ul>
+<li><code>domains_spec/unit_manifest.v1.json</code> (exported by <code>scripts/export_unit_manifest.py</code> from Python <code>nesy.solvers.units.get_fraction_ureg()</code> and bundled into <code>web/packages/core/src/unit_manifest.v1.json</code>) — exact rational factors including <code>pi = 3141592653589793/10^15</code> and <code>psi = 8896443230521/1290320000</code>, offset-unit rejections, unit-polymorphic literals, and integer denominator clearing.</li>
+<li><code>domains_spec/{drawing,scheduling,engineering,shelf}.spec.json</code> — <code>domain_spec.v1</code> manifests defining constants, ports, named colors, size modifiers, operations, <code>@formula_intent</code> entries, relations, and synonyms.</li>
+</ul>
+<hr />
+<h2 id="2-workspace-package-map-web">2. Workspace Package Map (<code>web/</code>)</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Path</th>
+<th>Key Modules &amp; Responsibilities</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>@nesy/core</code></td>
+<td><code>web/packages/core</code></td>
+<td><code>strict_json.ts</code> (<code>assertStrictFiniteJson</code>: rejects <code>NaN</code>, <code>±Infinity</code>, <code>undefined</code>, duplicate keys, depth &gt; 64, <code>1e400</code> overflow; tagged <code>__rat</code> RPC strings), <code>rational.ts</code> (<code>ExactRational</code> over <code>BigInt</code>), <code>ast_sandbox.ts</code> (zero <code>eval</code>/<code>new Function</code>, Python precedence, chained comparisons, floor <code>%</code>, Ryū shortest decimal → <code>BigInt</code> Fraction), <code>units.ts</code>, <code>intent_schema.ts</code>, <code>lowering.ts</code>, <code>equivalence.ts</code>, <code>problem.ts</code>, <code>schemas.ts</code></td>
+</tr>
+<tr>
+<td><code>@nesy/solvers</code></td>
+<td><code>web/packages/solvers</code></td>
+<td><code>direct_bridge.ts</code>, <code>kiwi_bridge.ts</code>, <code>kiwi_drag.ts</code> (<code>WarmKiwiDragSolver</code>), <code>exact_linear.ts</code> (uncapped <code>BigInt</code> Two-Phase Simplex + Farkas minimal core + 3-branch <code>confirmNoise</code>), <code>exact_disjunctive_int.ts</code> (uncapped <code>BigInt</code> B&amp;B + <code>NoOverlap</code>/<code>AllDifferent</code> + certified <code>OPTIMAL</code> + minimal core), <code>exact_polynomial.ts</code> (pole guards + square-free GCD + Cauchy bounds + exact Sturm), <code>highs_bridge.ts</code> (<code>sat</code>-only primal heuristic), <code>z3_wasm_bridge.ts</code> (lazy Tier-A only, fail-closed outside Tier A), <code>hub.ts</code>, <code>solve_worker.ts</code>, <code>solve_watchdog.ts</code></td>
+</tr>
+<tr>
+<td><code>@nesy/state</code></td>
+<td><code>web/packages/state</code></td>
+<td><code>sqlite_adapter.ts</code> (<code>@sqlite.org/sqlite-wasm</code> <code>opfs-sahpool</code> + <code>navigator.storage.persist()</code> + <code>:memory:</code> fallback), <code>world_state.ts</code> (monotonic <code>state_rev</code>, nested <code>SAVEPOINT</code> dry-runs, <code>.nesy.json</code> export/import, <code>persistent_edges</code> cascade), <code>skill_memory.ts</code> (FTS5 BM25, no pruning when tools ≤ 12, Tier-2-only writes to <code>skeleton_cache</code>), <code>turn_queue.ts</code> (FIFO mutation serializer), <code>tab_coordinator.ts</code> (Web Locks + <code>BroadcastChannel</code> single-writer failover)</td>
+</tr>
+<tr>
+<td><code>@nesy/domains</code></td>
+<td><code>web/packages/domains</code></td>
+<td><code>drawing.ts</code>, <code>scheduling.ts</code>, <code>engineering.ts</code>, <code>shelf.ts</code> (bound to <code>domains_spec/*.spec.json</code>), <code>tier0_peg.ts</code> (100%-consumed full-span PEG), <code>drag_controller.ts</code> (<code>lifetime: "turn"</code> default; opt-in <code>"persistent"</code> edges lock shape dimensions during 60 fps drag previews and commit one atomic turn on <code>pointerup</code>), <code>orchestrator.ts</code> (bounded repair <code>maxRetries=1</code>, skips futile repair on explicit user-number <code>UNSAT</code>, tool-widening on <code>abstain(unknown_operation)</code>, confidence-independent referent &amp; structural ambiguity enumeration)</td>
+</tr>
+<tr>
+<td><code>@nesy/neural</code></td>
+<td><code>web/packages/neural</code></td>
+<td><code>capabilities.ts</code> (Tiers A–D), <code>gbnf.ts</code> (dynamic per-turn unpruned GBNF, <code>step0</code> forbids <code>{s: 0}</code>, per-op/per-formula parameter key rules, bounded SpanTable indices), <code>prompting.ts</code> (byte-for-byte identical to <code>distillation/prompt_format.py</code>), <code>opfs_cache.ts</code> (GGUF + KV slot cache), <code>wllama_client.ts</code> &amp; <code>llm_worker.ts</code> (additive full-suffix KV re-decode on <code>@e</code>/<code>@op</code> handles)</td>
+</tr>
+<tr>
+<td><code>@nesy/app</code></td>
+<td><code>web/packages/app</code></td>
+<td>Interactive Vite production app (<code>sym_worker.ts</code>, <code>main.ts</code>, <code>styles.css</code>, <code>index.html</code>): Drawing SVG canvas with 60 fps drag, Scheduling timeline (<code>09:00–17:00</code>), Engineering sizing &amp; budget gauge, Shelf packer (<code>100 cm</code>), HUD pills, Constraint/UNSAT Core/Ambiguity Inspector, <code>.nesy.json</code> export/import</td>
+</tr>
+<tr>
+<td><code>@nesy/bench-phase0</code></td>
+<td><code>web/bench-phase0</code></td>
+<td>Phase 0 headless Chromium/WebKit WASM SIMD &amp; SQLite throughput harness</td>
+</tr>
+<tr>
+<td><code>@nesy/e2e</code></td>
+<td><code>web/e2e</code></td>
+<td>Vitest parity/security/fuzzer suites (<code>e2e/src/*.test.ts</code>) + Playwright Gate 3/4/5 specs (<code>e2e/playwright/*.spec.ts</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="3-runtime-capability-tiers">3. Runtime Capability Tiers</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Tier</th>
+<th>Condition</th>
+<th style="text-align: center;">Threads (<code>wllama</code>)</th>
+<th>SQLite VFS</th>
+<th style="text-align: center;">Optional <code>z3-wasm</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>A</strong></td>
+<td><code>crossOriginIsolated === true</code> (<code>COOP</code>/<code>COEP</code>) + OPFS + 2 GB shared memory probe</td>
+<td style="text-align: center;">Up to <code>6</code> (<code>MT</code>)</td>
+<td><code>opfs-sahpool</code></td>
+<td style="text-align: center;">Lazy-allowed (0 fetches on built-in domains)</td>
+</tr>
+<tr>
+<td><strong>B</strong></td>
+<td><code>crossOriginIsolated === true</code>, constrained memory / mobile profile</td>
+<td style="text-align: center;"><code>1–4</code></td>
+<td><code>opfs-sahpool</code></td>
+<td style="text-align: center;">Fail-closed (<code>SolveStatus.ERROR</code>)</td>
+</tr>
+<tr>
+<td><strong>C</strong></td>
+<td>Header-free (<code>crossOriginIsolated === false</code>) + OPFS available</td>
+<td style="text-align: center;"><code>1</code> (<code>ST</code> SIMD)</td>
+<td><code>opfs-sahpool</code></td>
+<td style="text-align: center;">Fail-closed (<code>SolveStatus.ERROR</code>)</td>
+</tr>
+<tr>
+<td><strong>D</strong></td>
+<td>OPFS blocked (e.g. WebKit private / ephemeral browsing)</td>
+<td style="text-align: center;"><code>1</code> (or Tier-0)</td>
+<td><code>:memory:</code> + warning banner</td>
+<td style="text-align: center;">Fail-closed (<code>SolveStatus.ERROR</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<hr />
+<h2 id="4-exact-solver-soundness-invariants">4. Exact Solver Soundness Invariants</h2>
+<ul>
+<li><strong>Zero float fallback inside proof routines:</strong> All linear feasibility, Farkas certificates, integer branch-and-bound optimality, and polynomial Sturm root counts execute strictly in exact <code>BigInt</code> rational arithmetic.</li>
+<li><strong>Unclamped integer optimality:</strong> Unlike Python CP-SAT (which clamps intermediate auxiliaries to <code>±1e9</code>/<code>±1e15</code> and downgrades <code>OPTIMAL → SAT</code>), <code>ExactDisjunctiveIntSolver</code> is uncapped and certifies exact global <code>OPTIMAL</code> with identical objective values.</li>
+<li><strong>Independent SAT re-verification:</strong> Every SAT answer is checked by <code>TolerantNumericBuilder</code> (<code>1e-12</code> propagated error tolerance; exact <code>0</code> error for ints, bools, literals, and exact rational witnesses).</li>
+<li><strong>Inclusion-minimal <code>UNSAT</code> cores:</strong> Source-clause deletion filtering yields inclusion-minimal conflicting clause sets, independently verified against Python Z3 by <code>scripts/verify_ts_cores.py</code> (<code>34/34</code> passing).</li>
+<li><strong>Dynamic code ban:</strong> Zero <code>eval()</code>, <code>new Function()</code>, or untrusted dynamic <code>import()</code> across <code>src/</code> and <code>web/</code>, enforced by <code>web/e2e/src/source_security.test.ts</code>.</li>
+</ul>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="07-interfaces.html"><small>← Previous</small><strong>07 · Interfaces &amp; Ops</strong></a>
+      <a class="next" href="web-guide.html"><small>Next →</small><strong>Web Workspace Guide</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/08-browser-engine.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/08-browser-engine.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#1-two-tier-ir-shared-declarative-manifests">1. Two-Tier IR &amp; Shared Declarative Manifests</a></li><li class="lvl-2"><a href="#2-workspace-package-map-web">2. Workspace Package Map (web/)</a></li><li class="lvl-2"><a href="#3-runtime-capability-tiers">3. Runtime Capability Tiers</a></li><li class="lvl-2"><a href="#4-exact-solver-soundness-invariants">4. Exact Solver Soundness Invariants</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+
+</body>
+</html>

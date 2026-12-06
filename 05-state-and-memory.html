@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>05 State and memory — nesy docs</title>
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="menu-btn" class="menu-btn" type="button" aria-label="Toggle navigation">☰</button>
+  <a class="brand" href="index.html">
+    <span class="brand-mark">NS</span>
+    <span>nesy</span>
+    <span class="brand-sub">docs</span>
+  </a>
+  <div class="topbar-spacer"></div>
+  <div class="search-wrap">
+    <input id="search-input" class="search-input" type="search"
+      placeholder="Search docs… ( / )" autocomplete="off">
+    <div id="search-results" class="search-results" role="listbox"></div>
+  </div>
+  <button id="theme-btn" class="top-btn" type="button">Theme</button>
+  <a class="top-btn" href="https://github.com/skutner/nesy"
+    target="_blank" rel="noopener">GitHub</a>
+</header>
+<div class="shell">
+  <nav id="sidebar" class="sidebar" aria-label="Documentation navigation">
+    <div class="nav-group"><div class="nav-title">Start</div><ul><li><a class="nav-link" href="index.html">Docs Home</a></li><li><a class="nav-link" href="readme.html">Project README</a></li><li><a class="nav-link" href="architecture.html">Visual Atlas (SVG) <span class="pill">SVG</span></a></li></ul></div><div class="nav-group"><div class="nav-title">Core Engine</div><ul><li><a class="nav-link" href="01-overview.html">01 · Overview</a></li><li><a class="nav-link" href="02-turn-lifecycle.html">02 · Turn Lifecycle</a></li><li><a class="nav-link" href="03-verification-and-solvers.html">03 · Verification &amp; Solvers</a></li><li><a class="nav-link" href="04-equivalence-and-ambiguity.html">04 · Equivalence &amp; Ambiguity</a></li><li><a class="nav-link active" href="05-state-and-memory.html">05 · State &amp; Memory</a></li><li><a class="nav-link" href="06-domains.html">06 · Domains</a></li><li><a class="nav-link" href="07-interfaces.html">07 · Interfaces &amp; Ops</a></li></ul></div><div class="nav-group"><div class="nav-title">Browser Engine</div><ul><li><a class="nav-link" href="08-browser-engine.html">08 · Browser Engine</a></li><li><a class="nav-link" href="web-guide.html">Web Workspace Guide</a></li><li><a class="nav-link" href="distillation-guide.html">Distillation Guide</a></li><li><a class="nav-link" href="phase0-benchmark-report.html">Phase 0 Benchmarks</a></li><li><a class="nav-link" href="phase5-eval-report.html">Phase 5 Evaluation</a></li></ul></div><div class="nav-group"><div class="nav-title">Specs &amp; Reviews</div><ul><li><a class="nav-link" href="browser-cpu-architecture-plan.html">Architecture Plan (Rev 2)</a></li><li><a class="nav-link" href="browser-cpu-plan-review.html">Plan Review</a></li><li><a class="nav-link" href="browser-cpu-review-codex.html">Codex Review</a></li></ul></div>
+  </nav>
+  <main class="content">
+    <article>
+      <h1 id="05-state-and-memory">05 State and memory</h1>
+<p><code>WorldState</code> (<code>src/nesy/state/world_state.py</code>) and <code>SkillMemory</code>
+(<code>src/nesy/state/skill_memory.py</code>) live on <strong>one SQLite connection</strong>. That is what makes a
+turn atomic: entity changes, the command tape, the turn log and the learned skill template
+all commit or roll back together.</p>
+<h2 id="schema">Schema</h2>
+<div class="mermaid-wrap"><pre class="mermaid">erDiagram
+  sessions ||--o{ entities : &quot;session_id&quot;
+  sessions ||--o{ turns : &quot;session_id&quot;
+  sessions ||--o{ commands : &quot;session_id&quot;
+  sessions {
+    TEXT session_id PK &quot;len(domain):domain/session&quot;
+    TEXT domain
+    INTEGER turn &quot;begin_turn counter&quot;
+    INTEGER seq &quot;mention counter&quot;
+  }
+  entities {
+    TEXT session_id PK
+    TEXT entity_id PK
+    TEXT entity_type
+    TEXT attributes_json
+    TEXT derived_json
+    INTEGER created_turn
+    INTEGER turn_id
+    INTEGER created_seq &quot;creation order&quot;
+    INTEGER mention_seq &quot;recency&quot;
+    TEXT updated_at
+  }
+  turns {
+    TEXT session_id PK
+    INTEGER turn_id PK
+    TEXT utterance
+    TEXT plan_json
+    TEXT result_json
+  }
+  commands {
+    TEXT session_id PK
+    INTEGER seq PK
+    INTEGER turn_id
+    TEXT command_json
+  }
+  tools {
+    INTEGER id PK
+    TEXT name UK &quot;domain.op&quot;
+    TEXT domain
+    TEXT spec_json
+  }
+  skills {
+    INTEGER id PK
+    TEXT domain
+    TEXT intent
+    TEXT intent_norm &quot;UNIQUE(domain, intent_norm)&quot;
+    TEXT plan_json
+    INTEGER uses
+  }
+  tools ||--|| tool_index : &quot;rowid (FTS5)&quot;
+  skills ||--|| skill_index : &quot;rowid (FTS5)&quot;</pre></div>
+<p><code>tool_index(name, domain, description, tags)</code> and <code>skill_index(intent)</code> are FTS5 virtual
+tables with <code>tokenize = 'porter unicode61'</code>. There are no explicit secondary indexes; lookups
+use the primary keys.</p>
+<h2 id="world-state">World state</h2>
+<div class="tbl-wrap"><table>
+<thead>
+<tr>
+<th>Concept</th>
+<th>How it is stored</th>
+<th>API</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Entities</td>
+<td>one row per entity, attributes and domain-derived values as strict JSON (<code>allow_nan=False</code>)</td>
+<td><code>upsert_entity</code>, <code>delete_entity</code>, <code>entities(order=…)</code>, <code>get</code></td>
+</tr>
+<tr>
+<td>Derived constants</td>
+<td><code>derived_json</code>, computed by <code>DomainPlugin.derive</code> (e.g. a rect&rsquo;s <code>left/right/top/cx/cy</code>)</td>
+<td><code>EntityRecord.constants()</code>, <code>WorldState.constants()</code></td>
+</tr>
+<tr>
+<td>Recency stack</td>
+<td>the <code>mention_seq</code> column, drawn from <code>sessions.seq</code></td>
+<td><code>mention(ids)</code>, <code>entities(order="recency")</code>, <code>last_mentioned()</code></td>
+</tr>
+<tr>
+<td>Creation order</td>
+<td><code>created_seq</code>, never changed by updates</td>
+<td><code>entities(order="creation")</code> (used for &ldquo;the first X&rdquo;)</td>
+</tr>
+<tr>
+<td>Turn counter</td>
+<td><code>sessions.turn</code></td>
+<td><code>begin_turn()</code>, <code>turn</code></td>
+</tr>
+<tr>
+<td>Command tape</td>
+<td><code>commands</code>, <code>seq = MAX(seq)+1</code> per session</td>
+<td><code>append_commands</code>, <code>command_tape()</code></td>
+</tr>
+<tr>
+<td>Turn log</td>
+<td><code>turns</code>, <code>INSERT OR REPLACE</code></td>
+<td><code>record_turn</code>, <code>turn_log()</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Read-only constants are what expressions can reference as <code>entity.attr</code>: numeric and boolean
+attributes with identifier keys, overlaid with the derived values.</p>
+<h3 id="savepoints">Savepoints</h3>
+<pre><code class="language-text">checkpoint()  → SAVEPOINT nesy_sp_&lt;n&gt;          (n from a process-wide counter)
+commit(cp)    → RELEASE nesy_sp_&lt;n&gt;
+rollback(cp)  → ROLLBACK TO nesy_sp_&lt;n&gt;; RELEASE nesy_sp_&lt;n&gt;
+transaction() → context manager: commit on success, rollback on exception
+</code></pre>
+<p>The savepoint stack is shared by every store on the connection (<code>_ConnectionState</code>), so
+rolling back an outer savepoint also discards savepoints opened later by another store, such
+as skill memory&rsquo;s <code>nesy_mem_&lt;n&gt;</code>. Unknown or already-released checkpoint ids raise
+<code>StateError</code>. File databases are opened with <code>isolation_level=None</code> and <code>journal_mode=WAL</code>.</p>
+<h3 id="the-table-the-model-sees-prompt_summary">The table the model sees (<code>prompt_summary</code>)</h3>
+<p>Observed after the four canonical drawing turns:</p>
+<pre><code class="language-text">WORLD STATE (4 entities; rank 1 = most recently mentioned):
+| rank | id | type | attributes | read-only constants (use as &lt;id&gt;.&lt;name&gt;) |
+| 1 | square_1 | rect | color=blue height=20 width=20 x=50 y=30 | bottom=30 cx=60 cy=40 height=20 left=50 right=70 top=50 width=20 |
+| 2 | rect_1 | rect | color=blue height=80 width=120 x=0 y=0 | bottom=0 cx=60 cy=40 height=80 left=0 right=120 top=80 width=120 |
+| 3 | ellipse_1 | ellipse | color=green cx=176 cy=126 rx=60 ry=30 | bottom=96 cx=176 cy=126 height=60 left=116 right=236 top=156 width=120 |
+| 4 | circle_1 | circle | color=red cx=176 cy=40 r=40 | bottom=0 cx=176 cy=40 height=80 left=136 right=216 top=80 width=80 |
+Most recently mentioned entity ('it'/'its'): square_1
+Creation order ('the first X'): rect_1, circle_1, ellipse_1, square_1
+</code></pre>
+<p>At most 24 rows are shown (older entities are counted, not listed). Cells are escaped so
+entity data cannot break the table. Ranking by recency is the whole coreference mechanism:
+&ldquo;it&rdquo; resolves to rank 1 and &ldquo;the first rectangle&rdquo; to the creation-order line, and the model
+must record its choice in <code>coreference_map</code>, which the reference checks validate.</p>
+<h3 id="sessions-and-persistence">Sessions and persistence</h3>
+<ul>
+<li>Storage key: <code>f"{len(domain)}:{domain}/{session_id}"</code>, which cannot collide across domains.
+  A legacy <code>domain/session_id</code> key is still accepted; if both keys hold history the session
+  raises <code>StateError</code> instead of picking one.</li>
+<li><code>NESY_DB</code> unset or empty means <code>:memory:</code>. With a file path, state and skills persist across
+  processes.</li>
+<li><code>WorldState.inspect(session_id, domain, path=…)</code> opens a read-only (<code>query_only</code>) snapshot,
+  which the MCP server uses to read a cold session without loading it into its cache.</li>
+</ul>
+<h2 id="skill-memory">Skill memory</h2>
+<h3 id="tool-retrieval">Tool retrieval</h3>
+<p>At construction the orchestrator calls <code>sync_tools(domain, tool_specs)</code>, which re-indexes only
+changed specs. Each turn:</p>
+<ol>
+<li><code>tokenize(utterance)</code>: lowercase, split on <code>_ . -</code>, keep alphanumeric runs, drop stopwords.</li>
+<li><code>fts_query</code>: each token double-quoted and OR-ed, so user text cannot inject MATCH syntax.</li>
+<li><code>search_tools</code>: <code>bm25(tool_index, 4.0, 0.5, 2.0, 3.0)</code> weighting name, domain,
+   description and tags; ordered by score then name; <code>LIMIT k</code>.</li>
+<li><code>retrieve_tools</code> pads with the domain&rsquo;s other tools when fewer than k match.</li>
+</ol>
+<p>This keeps the prompt and the decoding schema small when a domain has hundreds of operations.
+<code>nesy tools --query "draw an oval" -k 3</code> shows the ranking from the CLI.</p>
+<h3 id="verified-skill-templates">Verified skill templates</h3>
+<p><code>record_skill(domain, intent, plan)</code> runs inside the commit savepoint, so only plans that
+were verified <strong>and</strong> executed are stored. It upserts on <code>(domain, intent_norm)</code> and counts
+<code>uses</code>. <code>search_skills</code> ranks templates by BM25 over <code>skill_index</code>; the orchestrator passes the
+top <code>top_k_examples</code> (default 3) whose operations are all among the retrieved tools to the
+prompt as <code>VERIFIED EXAMPLES</code>.</p>
+    </article>
+    <nav class="pager" aria-label="Pagination">
+      <a href="04-equivalence-and-ambiguity.html"><small>← Previous</small><strong>04 · Equivalence &amp; Ambiguity</strong></a>
+      <a class="next" href="06-domains.html"><small>Next →</small><strong>06 · Domains</strong></a>
+    </nav>
+    <div class="src-meta">
+      <span>Source: <code>docs/05-state-and-memory.md</code></span>
+      <a href="https://github.com/skutner/nesy/blob/main/docs/05-state-and-memory.md" target="_blank" rel="noopener">View on GitHub ↗</a>
+    </div>
+  </main>
+  <aside class="toc"><div class="toc-title">On this page</div><ul><li class="lvl-2"><a href="#schema">Schema</a></li><li class="lvl-2"><a href="#world-state">World state</a></li><li class="lvl-3"><a href="#savepoints">Savepoints</a></li><li class="lvl-3"><a href="#the-table-the-model-sees-prompt_summary">The table the model sees (prompt_summary)</a></li><li class="lvl-3"><a href="#sessions-and-persistence">Sessions and persistence</a></li><li class="lvl-2"><a href="#skill-memory">Skill memory</a></li><li class="lvl-3"><a href="#tool-retrieval">Tool retrieval</a></li><li class="lvl-3"><a href="#verified-skill-templates">Verified skill templates</a></li></ul></aside>
+</div>
+<script src="site.js"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  const cur = document.documentElement.dataset.theme;
+  const isDark = cur === "dark" || (!cur && matchMedia("(prefers-color-scheme: dark)").matches);
+  mermaid.initialize({
+    startOnLoad: true, theme: isDark ? "dark" : "default", securityLevel: "strict",
+  });
+</script>
+
+</body>
+</html>
